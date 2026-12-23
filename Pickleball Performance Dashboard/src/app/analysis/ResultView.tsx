@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, CircleDashed, FlaskConical } from "lucide-react";
-import { ERROR_KINDS, publicShotResult, type AnalysisResultV1 } from "../../lib/analysis/contract";
+import { ERROR_KINDS, publicShotResult, type AnalysisResultV1, type ShotEvent } from "../../lib/analysis/contract";
 import { GOAL_LABELS, type SessionRow } from "../../lib/api/types";
 import { buildCoachingReport } from "../../lib/analysis/coaching";
 import { videoCoachScript, videoReviewScript } from "../../lib/coaching/coachScript";
@@ -50,21 +50,23 @@ export function OriginBadge({ origin, devMock = false }: { origin: AnalysisResul
   );
 }
 
-/** The player the user said they are, remembered per session in this browser. */
-function useMyPlayer(key: string, analysed: number | null): [number | null, (id: number) => void] {
+/** The player the user said they are: from their account, else remembered per session in this browser. */
+function useMyPlayer(key: string, analysed: number | null, saved: number | null | undefined, onSave?: (id: number) => void): [number | null, (id: number) => void] {
   const read = () => {
+    if (saved != null) return saved;
     try {
-      const saved = window.localStorage.getItem(key);
-      return saved != null && /^\d+$/.test(saved) ? Number(saved) : analysed;
+      const local = window.localStorage.getItem(key);
+      return local != null && /^\d+$/.test(local) ? Number(local) : analysed;
     } catch {
       return analysed;
     }
   };
   const [id, setId] = useState<number | null>(read);
-  useEffect(() => setId(read()), [key, analysed]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setId(read()), [key, analysed, saved]); // eslint-disable-line react-hooks/exhaustive-deps
   const choose = (next: number) => {
     setId(next);
     try { window.localStorage.setItem(key, String(next)); } catch { /* private mode: keep it for this visit */ }
+    onSave?.(next);
   };
   return [id, choose];
 }
@@ -75,7 +77,16 @@ type ReportTab = "shots" | "errors" | "position" | "comments";
 export type VideoControls = { video: HTMLVideoElement | null; seek: (timeSeconds: number) => void };
 
 export function ResultView({ result, videoUrl, previous, session, onSelectTrack, onRateSession, experimentalReview = false, sharedBy,
-  notes, seekTo = null, playersOnCourt, onChangePlayersOnCourt, settings, names, positioningGoal }: {
+  notes, seekTo = null, playersOnCourt, onChangePlayersOnCourt, settings, names, positioningGoal,
+  savedPlayer, onSavePlayer, onFixShot, shotNote, footer }: {
+  /** Which player this is, saved to their account; and a way to save it (database update 19). */
+  savedPlayer?: number | null;
+  onSavePlayer?: (trackId: number) => void;
+  /** Someone who played can correct a shot; `shotNote` is what they already suggested. */
+  onFixShot?: (shot: ShotEvent) => void;
+  shotNote?: (shot: ShotEvent) => string | null;
+  /** Shown under the report sections, with the video at hand. */
+  footer?: (controls: VideoControls) => ReactNode;
   /** Whether "Court positioning" is one of the player's goals, and a way to add it, for the court map challenge. */
   positioningGoal?: PositioningGoal;
   /** Names of the people in this game, shown on the video instead of "You" and "Player 2". */
@@ -116,7 +127,7 @@ export function ResultView({ result, videoUrl, previous, session, onSelectTrack,
   const shotsShown = allowShotDisplay && !!shotMetric.value?.shots.length;
   const analysedId = sel?.method === "track_id" ? sel.track_id : null;
   const reportKey = session?.id ?? result.provenance.source.sha256 ?? result.provenance.generated_at;
-  const [myPlayerId, setMyPlayerId] = useMyPlayer(`picklepro:me:${reportKey}`, analysedId);
+  const [myPlayerId, setMyPlayerId] = useMyPlayer(`picklepro:me:${reportKey}`, analysedId, savedPlayer, onSavePlayer);
   const hasPlayers = courtPlayers(result).length > 0;
   // A shared report is seen by someone else, so the chosen player is the owner, not "You".
   const sessionNames = useMemo(() => playerNamesFor(result, myPlayerId, sharedBy ? { me: sharedBy } : names ?? {}),
@@ -341,7 +352,7 @@ export function ResultView({ result, videoUrl, previous, session, onSelectTrack,
             style={activeTab === key ? { color: INK, borderColor: PICKLE } : { color: WHITE_DIM, borderColor: "transparent" }}>{label}</button>)}
         </div>
         <div role="tabpanel" id={`report-panel-${activeTab}`} aria-labelledby={`report-tab-${activeTab}`} className="mt-3 outline-none">
-          {activeTab === "shots" && <ShotsPanel result={shotDisplayResult} myPlayerId={myPlayerId} research={experimentalReview} teamsKey={`picklepro:teams:${reportKey}`} onWatch={watch} names={listNames} />}
+          {activeTab === "shots" && <ShotsPanel result={shotDisplayResult} myPlayerId={myPlayerId} research={experimentalReview} teamsKey={`picklepro:teams:${reportKey}`} onWatch={watch} names={listNames} onFix={onFixShot} note={shotNote} owner={sharedBy?.split(" ")[0]} />}
           {activeTab === "errors" && <ErrorsPanel result={result} myPlayerId={myPlayerId} onWatch={watch} names={listNames} />}
           {activeTab === "position" && <div className="space-y-3">
             {courtMap && <CourtMapPanel map={courtMap} name={mapName} previous={previousMap} playful={mapIsMine && !sharedBy}
@@ -352,6 +363,8 @@ export function ResultView({ result, videoUrl, previous, session, onSelectTrack,
           {activeTab === "comments" && notes?.({ video: videoEl, seek })}
         </div>
       </div>}
+
+      {footer?.({ video: videoEl, seek })}
 
       {/* The estimates footer was removed (team request, 22 Nov). */}
 

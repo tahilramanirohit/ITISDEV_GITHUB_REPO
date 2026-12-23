@@ -2,15 +2,17 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useParams } from "react-router";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ArrowLeft } from "lucide-react";
-import { getSharedReport, partnerErrorText, rateSharedSkill, type SharedReport } from "../../lib/api/partners";
-import { SKILL_INFO, type SelfSkill, type SkillRating } from "../../lib/coaching/selfAssessment";
-import { aboutPlayer } from "../../lib/coaching/peerFeedback";
-import { SkillRater } from "../selfAssessment/SkillRater";
+import { getSharedReport, partnerErrorText, type SharedReport } from "../../lib/api/partners";
+import { listGameShares, respondGameShare, type GameShare } from "../../lib/api/gameShares";
+import { SKILL_INFO } from "../../lib/coaching/selfAssessment";
+import { FeedbackForm } from "./FeedbackForm";
 import { signedVideoUrl } from "../../lib/api/sessions";
 import { CONTEXT_LABELS, FORMAT_LABELS } from "../../lib/api/types";
 import { parseAnalysisResult } from "../../lib/analysis/contract";
-import { ACTION, ACTION_EDGE, GREEN, INK, INK_2, ON_ACTION, WHITE_DIM } from "../theme";
-import { Notice, PageHero, Sheet, cardStyle, pressable } from "../shell/primitives";
+import { acceptedPlayer, applyCorrections, type Correction } from "../../lib/analysis/corrections";
+import { listCorrections } from "../../lib/api/corrections";
+import { GREEN, INK, INK_2, WHITE_DIM } from "../theme";
+import { Notice, PageHero, PrimaryButton, Sheet, cardStyle } from "../shell/primitives";
 import { ResultView } from "../analysis/ResultView";
 import { PeerNotes } from "./PeerNotes";
 import type { VideoControls } from "../analysis/ResultView";
@@ -32,42 +34,22 @@ function PlainVideo({ src, owner, children }: { src: string; owner: string; chil
   </>;
 }
 
-/** Rate the skills the owner asked about, then send them in one go. */
-function FeedbackForm({ sb, sessionId, owner, skills, saved, onSent }: {
-  sb: SupabaseClient; sessionId: string; owner: string; skills: SelfSkill[]; saved: Partial<Record<SelfSkill, number>>; onSent: () => void;
-}) {
-  const [draft, setDraft] = useState<Partial<Record<SelfSkill, number>>>(saved);
+/** Only people who were in the game can rate it: say you played, or just leave comments. */
+function DidYouPlay({ sb, sessionId, owner, onPlayed }: { sb: SupabaseClient; sessionId: string; owner: string; onPlayed: () => void }) {
+  const [tag, setTag] = useState<GameShare | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [sent, setSent] = useState(false);
-  const changed = skills.filter((s) => (draft[s] ?? null) !== (saved[s] ?? null));
-
-  async function send() {
-    setBusy(true);
-    setError("");
-    try {
-      for (const skill of changed) await rateSharedSkill(sb, sessionId, skill, draft[skill] ?? null);
-      setSent(true);
-      onSent();
-    } catch (e) {
-      setError(partnerErrorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return <section aria-label={`Rate ${owner}`} className="space-y-3">
-    {skills.map((skill) => <SkillRater key={skill} skill={skill} value={draft[skill] as SkillRating | undefined}
-      question={aboutPlayer(SKILL_INFO[skill].question, owner)}
-      onChange={(v) => { setDraft({ ...draft, [skill]: v }); setSent(false); }} />)}
-    {error && <Notice tone="error">{error}</Notice>}
-    {sent && !changed.length && <Notice>Sent. Your ratings now count toward {owner}'s level.</Notice>}
-    <button type="button" disabled={busy || !changed.length} onClick={() => void send()}
-      className={`min-h-[52px] w-full rounded-full text-base font-extrabold ${pressable}`}
-      style={{ background: ACTION, color: ON_ACTION, border: `1px solid ${ACTION_EDGE}` }}>
-      {busy ? "Sending…" : changed.length ? `Send feedback to ${owner}`
-        : skills.every((k) => saved[k] != null) ? "Feedback sent" : "Rate a skill to send"}</button>
-  </section>;
+  useEffect(() => { let active = true; void listGameShares(sb).then((l) => { if (active) setTag(l?.find((g) => g.session_id === sessionId && g.status === "pending") ?? null); }); return () => { active = false; }; }, [sb, sessionId]);
+  if (!tag) return <Notice>Only players who were in this game can rate it. You can still leave {owner} a comment below.</Notice>;
+  return <div className="rounded-[18px] p-4" style={cardStyle}>
+    <p className="text-[17px] font-extrabold" style={{ color: INK }}>Did you play in this game?</p>
+    <p className="mt-0.5 text-[15px]" style={{ color: INK_2 }}>Only players who were in it can rate {owner}. The game is added to your Sessions.</p>
+    {error && <div className="mt-2"><Notice tone="error">{error}</Notice></div>}
+    <PrimaryButton className="mt-3 w-full" disabled={busy} onClick={() => {
+      setBusy(true); setError("");
+      void respondGameShare(sb, tag.id, true).then(onPlayed).catch((e) => setError(partnerErrorText(e))).finally(() => setBusy(false));
+    }}>Yes, I played</PrimaryButton>
+  </div>;
 }
 
 /**
@@ -80,6 +62,8 @@ export default function SharedReportPage({ sb }: { sb: SupabaseClient; userId: s
   const [report, setReport] = useState<SharedReport | null>(null);
   const [error, setError] = useState("");
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [corrections, setCorrections] = useState<Correction[]>([]);
+  useEffect(() => { let active = true; void listCorrections(sb, sessionId).then((c) => { if (active) setCorrections(c ?? []); }); return () => { active = false; }; }, [sb, sessionId]);
 
   useEffect(() => {
     let active = true;
@@ -105,12 +89,13 @@ export default function SharedReportPage({ sb }: { sb: SupabaseClient; userId: s
   const parsed = useMemo(() => {
     if (!report?.result) return null;
     try {
-      return { ok: true as const, result: parseAnalysisResult(report.result) };
+      return { ok: true as const, result: applyCorrections(parseAnalysisResult(report.result), corrections) };
     } catch (e) {
       return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
     }
-  }, [report]);
+  }, [report, corrections]);
 
+  const reload = () => void getSharedReport(sb, sessionId).then(setReport).catch(() => {});
   const back = <a href="#/players?section=shared" className="mb-3 inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold" style={{ color: GREEN }}>
     <ArrowLeft size={16} aria-hidden="true" /> Players</a>;
   if (error) return <>{back}<Notice tone="warn">{error}</Notice></>;
@@ -134,11 +119,12 @@ export default function SharedReportPage({ sb }: { sb: SupabaseClient; userId: s
           {withVideo ? "Watch the video below, then rate each skill." : "There's no video in this request: rate from what you saw when you played."}
           {" "}{owner}'s check-in, journal and plan stay private.</p>
       </div>}
-      {skills.length > 0 && <FeedbackForm sb={sb} sessionId={s.id} owner={owner} skills={skills} saved={report.my_ratings ?? {}}
-        onSent={() => void getSharedReport(sb, sessionId).then(setReport).catch(() => {})} />}
+      {skills.length > 0 && (report.can_rate === false
+        ? <DidYouPlay sb={sb} sessionId={s.id} owner={owner} onPlayed={reload} />
+        : <FeedbackForm sb={sb} sessionId={s.id} owner={owner} skills={skills} saved={report.my_ratings ?? {}} onSent={reload} />)}
       {skills.length === 0 && <Notice>{owner} shared this session's video report with you. Their goals, ratings and practice plan stay private.
         Comments you leave are shown to {owner}.</Notice>}
-      {withVideo && parsed?.ok ? <ResultView result={parsed.result} videoUrl={videoUrl} sharedBy={owner} notes={notes} />
+      {withVideo && parsed?.ok ? <ResultView result={parsed.result} videoUrl={videoUrl} sharedBy={owner} notes={notes} savedPlayer={acceptedPlayer(corrections)} />
         : withVideo && videoUrl ? <PlainVideo src={videoUrl} owner={owner}>{notes}</PlainVideo>
         : <>
           {withVideo && <Notice tone={parsed ? "error" : "info"}>{parsed ? `The report could not be read (${parsed.error}).`

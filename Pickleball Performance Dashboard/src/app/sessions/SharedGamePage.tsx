@@ -1,18 +1,23 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ArrowLeft } from "lucide-react";
 import { getSharedGame, hideSharedGame, type SharedGame } from "../../lib/api/gameShares";
 import { signedVideoUrl } from "../../lib/api/sessions";
 import { CONTEXT_LABELS, FORMAT_LABELS, type SessionRow } from "../../lib/api/types";
-import { parseAnalysisResult } from "../../lib/analysis/contract";
+import { parseAnalysisResult, type ShotEvent } from "../../lib/analysis/contract";
+import { acceptedPlayer, applyCorrections, describeCorrection, shotCorrection, type Correction } from "../../lib/analysis/corrections";
+import { listCorrections, suggestCorrection, type CorrectionDraft } from "../../lib/api/corrections";
+import { ShotFixSheet, SuggestFixes } from "../analysis/Corrections";
+import { RatePlayer } from "./RatePlayer";
 import { GREEN, INK, INK_2, WHITE_DIM } from "../theme";
 import { Notice, PageHero, Sheet, cardStyle } from "../shell/primitives";
 import { ResultView } from "../analysis/ResultView";
 
 /**
- * A game a buddy named you in and you added to your Sessions: read-only, with the video
- * and its analysis. The buddy's own ratings, journal and plan are never included.
+ * A game you played in that a buddy logged: rate how they played, watch the video with its
+ * analysis, and suggest corrections, which count once they accept. Works the same for a partner
+ * and an opponent. The buddy's ratings from others, journal and plan are never included.
  */
 export default function SharedGamePage({ sb }: { sb: SupabaseClient }) {
   const { sessionId = "" } = useParams();
@@ -21,6 +26,12 @@ export default function SharedGamePage({ sb }: { sb: SupabaseClient }) {
   const [error, setError] = useState("");
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
+  // Null before database update 19: rating and correcting stay hidden, the game still opens.
+  const [corrections, setCorrections] = useState<Correction[] | null>(null);
+  const [fixing, setFixing] = useState<ShotEvent | null>(null);
+  const loadCorrections = useCallback(() => listCorrections(sb, sessionId).then(setCorrections), [sb, sessionId]);
+  useEffect(() => { void loadCorrections(); }, [loadCorrections]);
+  const send = async (draft: CorrectionDraft) => { await suggestCorrection(sb, sessionId, draft); await loadCorrections(); };
 
   useEffect(() => {
     let active = true;
@@ -43,9 +54,9 @@ export default function SharedGamePage({ sb }: { sb: SupabaseClient }) {
 
   const parsed = useMemo(() => {
     if (!game?.result) return null;
-    try { return { ok: true as const, result: parseAnalysisResult(game.result) }; }
+    try { return { ok: true as const, result: applyCorrections(parseAnalysisResult(game.result), corrections ?? []) }; }
     catch (e) { return { ok: false as const, error: e instanceof Error ? e.message : String(e) }; }
-  }, [game]);
+  }, [game, corrections]);
 
   const back = <a href="#/sessions" className="mb-3 inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold" style={{ color: GREEN }}>
     <ArrowLeft size={16} aria-hidden="true" /> Sessions</a>;
@@ -67,13 +78,20 @@ export default function SharedGamePage({ sb }: { sb: SupabaseClient }) {
           <b>{[owner, ...partners].join(" & ")}</b>{opponents.length > 0 && <> vs <b>{opponents.join(" & ")}</b></>}</p>}
         {(s.match_score || result) && <p className="mt-1 text-sm" style={{ color: INK_2 }}>{[result, s.match_score].filter(Boolean).join(" · ")}</p>}
       </div>}
-      <Notice>Shared by {owner}. You see the video and analysis, not {owner}'s ratings or journal. Tap yourself in the video to see your own shots.</Notice>
-      {parsed?.ok ? <ResultView result={parsed.result} videoUrl={videoUrl} sharedBy={owner} />
+      {corrections ? <RatePlayer key={s.id} sb={sb} sessionId={s.id} owner={owner} />
+        : <Notice>You see the video and analysis, not {owner}'s ratings or journal.</Notice>}
+      {parsed?.ok ? <ResultView result={parsed.result} videoUrl={videoUrl} sharedBy={owner} savedPlayer={acceptedPlayer(corrections ?? [])}
+        onFixShot={corrections ? setFixing : undefined}
+        shotNote={(shot) => { const c = shotCorrection(corrections ?? [], shot, "proposed", true); return c ? `You suggested ${describeCorrection(c, owner).to}` : null; }}
+        footer={corrections ? (controls) => <SuggestFixes sb={sb} result={parsed.result} corrections={corrections} owner={owner}
+          ownerTrack={acceptedPlayer(corrections) ?? (parsed.result.player_selection?.method === "track_id" ? parsed.result.player_selection.track_id : null)}
+          controls={controls} onSend={send} onChanged={loadCorrections} /> : undefined} />
         : <Notice tone={parsed ? "error" : "info"}>{parsed ? `The analysis could not be read (${parsed.error}).`
           : game.video_path ? "The video is still being analyzed. Check back soon." : `${owner} hasn't added a video for this game.`}</Notice>}
       <button type="button" disabled={removing} onClick={() => { setRemoving(true); void hideSharedGame(sb, s.id).then(() => navigate("/sessions")).catch(() => setRemoving(false)); }}
         className="min-h-[44px] w-full rounded-full text-sm font-bold" style={{ border: "1px solid var(--pp-line-strong)", color: INK }}>
         {removing ? "Removing…" : "Remove from my Sessions"}</button>
+      {fixing && <ShotFixSheet shot={fixing} owner={owner} onSend={send} onClose={() => setFixing(null)} />}
     </Sheet>
   </>;
 }

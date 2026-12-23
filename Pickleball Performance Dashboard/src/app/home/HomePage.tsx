@@ -5,6 +5,8 @@ import { PickleballPlus } from "../shell/PickleballPlus";
 import { getSessionBundle } from "../../lib/api/sessions";
 import { listPeerRatings } from "../../lib/api/partners";
 import { loadCapture } from "../../lib/api/capture";
+import { coachableResult } from "../../lib/analysis/corrections";
+import { listCorrections } from "../../lib/api/corrections";
 import { parseAnalysisResult } from "../../lib/analysis/contract";
 import type { GameFeedback } from "../../lib/coaching/feedback";
 import { sessionRating } from "../../lib/coaching/tracks";
@@ -81,7 +83,8 @@ export default function HomePage({ sb, userId }: { sb: SupabaseClient; userId: s
     void Promise.all([
       listPeerRatings(sb, id).catch(() => []),
       loadCapture(sb, id).then((c) => c.recovery).catch(() => null),
-      newest.result ? getSessionBundle(sb, id).then((b) => b?.result ? parseAnalysisResult(b.result.result) : null).catch(() => null) : null,
+      newest.result ? Promise.all([getSessionBundle(sb, id), listCorrections(sb, id)])
+        .then(([b, fixes]) => b?.result ? coachableResult(parseAnalysisResult(b.result.result), fixes ?? []) : null).catch(() => null) : null,
     ]).then(([ratings, recovery, result]) => {
       if (active) setLatest(gameFeedback({ session: newest.session, context, ratings, checkIn: newestCheckIn, result, recovery }));
     });

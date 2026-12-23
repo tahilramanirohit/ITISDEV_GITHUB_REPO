@@ -1,3 +1,5 @@
+import { acceptedPlayer, applyCorrections } from "../../lib/analysis/corrections";
+import { listCorrections } from "../../lib/api/corrections";
 import { useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ChevronRight, Video } from "lucide-react";
@@ -102,13 +104,14 @@ function useReview(sb: SupabaseClient, item: SessionListItem) {
     setState(null);
     if (!uploaded) return;
     let active = true;
-    getSessionBundle(sb, id).then((bundle) => {
+    Promise.all([getSessionBundle(sb, id), measured ? listCorrections(sb, id) : null]).then(([bundle, corrections]) => {
       if (!active || !bundle) return;
       let review: LastGameReview | null = null;
       if (measured && bundle.result?.result) {
         try {
-          const result = parseAnalysisResult(bundle.result.result);
-          review = lastGameReview(result, chosenPlayer(result, savedPlayer(id)));
+          const fixes = corrections ?? [];
+          const result = applyCorrections(parseAnalysisResult(bundle.result.result), fixes);
+          review = lastGameReview(result, chosenPlayer(result, acceptedPlayer(fixes) ?? savedPlayer(id)));
         } catch { /* An unreadable result: show the video without a heatmap. */ }
       }
       const v = bundle.video;

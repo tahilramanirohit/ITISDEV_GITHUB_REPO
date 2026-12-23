@@ -10,6 +10,8 @@ import { INK, WHITE_SUB, YELLOW, YELLOW_INK } from "../theme";
 import { EmptySessions, reviewMode, SessionCard, SessionList, SharedGameRow, useSessionsData } from "./sessionUi";
 import { groupByWeek, weekRecord } from "../../lib/coaching/sessionWeeks";
 import { localDate } from "../../lib/coaching/sessionNames";
+import { waitingCorrections } from "../../lib/api/corrections";
+import { FlatRow } from "../shell/flat";
 import { GameShareRequests } from "./GameShareRequests";
 
 type Filter = "all" | "self" | "video" | "tournament" | "solo";
@@ -26,6 +28,10 @@ export default function SessionsPage({ sb, userId }: { sb: SupabaseClient; userI
   const [shares, setShares] = useState<GameShare[]>([]);
   const loadShares = useCallback(() => { listGameShares(sb).then((s) => setShares(s ?? [])).catch(() => {}); }, [sb]);
   useEffect(() => { loadShares(); }, [loadShares]);
+  // Games whose video has corrections waiting for your answer.
+  const [fixes, setFixes] = useState<Map<string, number>>(new Map());
+  useEffect(() => { let active = true; if (userId) void waitingCorrections(sb, userId).then((m) => { if (active) setFixes(m); }).catch(() => {}); return () => { active = false; }; }, [sb, userId]);
+  const toCheck = (items ?? []).filter((i) => i.session.active_run_id && fixes.has(i.session.active_run_id));
   const requests = shares.filter((s) => s.status === "pending");
   const sharedShown = shares.filter((s) => s.status === "accepted" && (filter === "all"
     || (filter === "video" && s.has_video) || (filter === "tournament" && s.session_context === "tournament")));
@@ -64,6 +70,10 @@ export default function SessionsPage({ sb, userId }: { sb: SupabaseClient; userI
       </div>
       {error && <Notice tone="error">{error}</Notice>}
       <GameShareRequests sb={sb} requests={requests} onChanged={loadShares} />
+      {toCheck.length > 0 && <section aria-label="Video corrections to check">
+        {toCheck.map(({ session }) => { const n = fixes.get(session.active_run_id!)!;
+          return <FlatRow key={session.id} title={`${n} video correction${n === 1 ? "" : "s"} to check`} detail={session.title} href={`#/sessions/${session.id}?tab=video`} />; })}
+      </section>}
       {items === null ? <p className="text-sm" style={{ color: WHITE_SUB }}>Loading your sessions…</p>
         : items.length === 0 && !sharedShown.length ? <EmptySessions />
         : shown.length === 0 && !sharedShown.length ? <p className="text-sm" style={{ color: WHITE_SUB }}>No sessions match this filter.</p>

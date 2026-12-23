@@ -75,7 +75,12 @@ checks(n, upd, needs, ok) as (values
   (18, 'pickleproapp_upgrade_18.sql', 'practice and competition tracks, quick check-in, goals per track',
        to_regclass('public.player_goals') is not null
        and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'sessions' and column_name = 'track')
-       and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'self_assessments' and column_name = 'trouble_skills'))
+       and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'self_assessments' and column_name = 'trouble_skills')),
+  -- Running file 9 again puts back the old rating rule; this catches that.
+  (19, 'pickleproapp_upgrade_19.sql', 'players in a game can rate it and correct the video',
+       to_regclass('public.analysis_corrections') is not null
+       and exists (select 1 from pg_proc p join pg_namespace s on s.oid = p.pronamespace
+               where s.nspname = 'public' and p.proname = 'partner_can_rate' and p.prosrc like '%game_tag_can_view%'))
 )
 select case when n = 0 then 'Base' else n::text end as "#",
        needs as "What the app needs",

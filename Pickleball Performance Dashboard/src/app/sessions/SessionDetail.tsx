@@ -31,6 +31,10 @@ import { AnalysisParamsForm, PlayersOnCourtToggle, ProgressBar, defaultPlayersOn
 import { CourtCorrection } from "../analysis/CourtCorrection";
 import { analysisJobParams, updatedJobParams, type CourtConfirmation } from "../../lib/analysis/courtReview";
 import { ResultView } from "../analysis/ResultView";
+import { CorrectionReview } from "../analysis/Corrections";
+import { listCorrections, suggestCorrection } from "../../lib/api/corrections";
+import { acceptedPlayer, applyCorrections, coachableResult, type Correction } from "../../lib/analysis/corrections";
+import { WhoCanRate } from "./WhoCanRate";
 import type { PreviousSession } from "../analysis/CoachingPanel";
 import { CapturePanel } from "./CapturePanel";
 import { PeerFeedback } from "../partners/PeerFeedback";
@@ -241,7 +245,15 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
     return () => { active = false; window.clearInterval(timer); };
   }, [sb, uploadedPath]);
 
-  const parsed = useMemo(() => {
+  // What people who played say the video got wrong. Null before database update 19.
+  const [corrections, setCorrections] = useState<Correction[] | null>(null);
+  const resultRunId = bundle?.result?.run_id ?? bundle?.result?.id ?? null;
+  const loadCorrections = useCallback(() => listCorrections(sb, sessionId).then(setCorrections), [sb, sessionId]);
+  useEffect(() => { setCorrections(null); if (resultRunId) void loadCorrections(); }, [resultRunId, loadCorrections]);
+  const waitingFixes = (corrections ?? []).filter((c) => c.status === "proposed");
+
+  // The saved result as the video analysis made it, and with the corrections the player accepted.
+  const original = useMemo(() => {
     if (!bundle?.result) return null;
     try {
       return { ok: true as const, result: parseAnalysisResult(bundle.result.result) };
@@ -249,6 +261,7 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
       return { ok: false as const, error: e instanceof ContractError ? e.message : String(e) };
     }
   }, [bundle?.result]);
+  const parsed = useMemo(() => original?.ok ? { ok: true as const, result: applyCorrections(original.result, corrections ?? []) } : original, [original, corrections]);
 
   // Progress is optional context: a failed lookup just hides the comparison.
   const currentSession = bundle?.session;
@@ -393,7 +406,7 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
   };
   const recovery = capture?.recovery ? { soreness: capture.recovery.soreness, exertion: capture.recovery.exertion } : null;
   const shared: FeedbackContext = context ?? { profile: null, trackRatings: [], goals: [] };
-  const feedback = gameFeedback({ session, context: shared, ratings: peerRatings, checkIn, result: parsed?.ok ? parsed.result : null, recovery, injured: !!injury.open });
+  const feedback = gameFeedback({ session, context: shared, ratings: peerRatings, checkIn, result: coachableResult(original?.ok ? original.result : null, corrections ?? []), recovery, injured: !!injury.open });
   // Skills to offer first when asking for a rating: this track's goals, then where the player started.
   const goalSkills = [...new Set([...shared.goals.flatMap((g) => g.status === "active" && g.track === track && g.skill ? [g.skill] : []),
     ...feedback.focus.map((f) => f.skill), ...startSkills(shared.profile?.baseline_ratings, shared.profile?.main_goals ?? [])])];
@@ -706,9 +719,9 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
             onWatch={uploadedPath ? (time) => { setTab("video"); setVideoSeek({ time, id: Date.now() }); } : undefined} />} />
         <section aria-label="More from this game" className="lg:max-w-xl">
           <FlatTitle>More from this game</FlatTitle>
-          {sessionKind(session) !== "solo" && <FlatRow title="Ask a player to rate this game" detail="Their ratings set your level and goals" onClick={() => {
-            setTab("video"); window.setTimeout(() => document.getElementById("peer-feedback")?.scrollIntoView({ block: "start" }), 100);
-          }} />}
+          {waitingFixes.length > 0 && <FlatRow title={waitingFixes.length === 1 ? "1 video correction to check" : `${waitingFixes.length} video corrections to check`}
+            detail={`From ${[...new Set(waitingFixes.map((c) => c.author_name.split(" ")[0]))].join(" and ")}`} onClick={() => setTab("video")} />}
+          {sessionKind(session) !== "solo" && <FlatRow title="Ask a player to rate this game" detail="Partners and opponents can both rate you" onClick={() => setTab("players")} />}
           <FlatRow title="Players" detail={[...partners, ...opponents].join(", ") || (sessionKind(session) === "solo" ? "Just you" : "Add who you played with")} onClick={() => setTab("players")} />
           <FlatRow title="Video" detail={loggingOnly ? "No video analysis for this practice" : !state || state === "not_uploaded" ? "Add one to see where you stood" : STATE_LABELS[state]} onClick={() => setTab("video")} />
           <FlatRow title="Journal" detail="Sleep, warm-up, recovery and notes" onClick={() => setTab("journal")} />
@@ -745,6 +758,7 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
             style={{ border: `1px solid ${BORDER}`, color: "var(--pp-ink)" }}
             onClick={openDetails}>Edit details &amp; players</button>}
         </Card>
+        {sessionKind(session) !== "solo" && <WhoCanRate sb={sb} sessionId={session.id} players={players} />}
       {detailsDraft && (
           <Card accent={BLUE_SKY}>
             <h2 id="edit-details" className="scroll-mt-24 text-lg font-extrabold">Edit details &amp; players</h2>
@@ -832,7 +846,11 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
 
       {parsed?.ok && job?.status === "failed" && <Notice tone="warn">The reanalysis failed. The report below is from the last completed run.</Notice>}
       {parsed?.ok && (job?.status === "queued" || job?.status === "processing") && <Notice tone="info">A new analysis is in progress. The report below is the last published run.</Notice>}
-      {parsed?.ok && <ResultView result={parsed.result} videoUrl={videoUrl} previous={previous} session={session} seekTo={videoSeek} names={videoNames} positioningGoal={positioningGoal}
+      {corrections && <CorrectionReview sb={sb} corrections={corrections} onChanged={loadCorrections}
+        onWatch={videoUrl ? (time) => setVideoSeek({ time, id: Date.now() }) : undefined} />}
+      {parsed?.ok && <ResultView result={parsed.result} savedPlayer={acceptedPlayer(corrections ?? [])}
+        onSavePlayer={corrections ? (id) => { void suggestCorrection(sb, session.id, { kind: "player_track", target: {}, corrected: { track_id: id } })
+          .then(loadCorrections).catch((e) => setError(e instanceof Error ? e.message : String(e))); } : undefined} videoUrl={videoUrl} previous={previous} session={session} seekTo={videoSeek} names={videoNames} positioningGoal={positioningGoal}
         playersOnCourt={courtCount}
         onChangePlayersOnCourt={job && finished && !video?.raw_video_deleted_at && !video?.raw_video_deleting_at && !config.trialNoWorker
           ? (n) => { setPlayersOnCourt(n); void run(() => requestReanalysis(sb, job.id, { ...job.params, players_on_court: n })); } : undefined}

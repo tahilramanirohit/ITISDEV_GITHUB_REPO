@@ -32,6 +32,7 @@ export function GameShareRequests({ sb, requests, onChanged }: { sb: SupabaseCli
             <p className="text-base font-bold">{owner} shared a game with you</p>
             <p className="mt-0.5 text-sm" style={{ color: INK_2 }}>
               {r.title} · {formatSessionDate(r.session_date)}{r.has_video ? " · with video" : ""}</p>
+            <p className="mt-1 text-sm" style={{ color: INK_2 }}>Add it if you played. You can then rate {owner}'s game.</p>
             <label className="mt-3 flex min-h-[44px] items-center gap-3 text-sm font-semibold">
               <input type="checkbox" className="h-5 w-5" style={{ accentColor: ACTION }} checked={always.has(r.owner_id)}
                 onChange={() => setAlways((s) => { const n = new Set(s); if (n.has(r.owner_id)) n.delete(r.owner_id); else n.add(r.owner_id); return n; })} />

@@ -334,7 +334,7 @@ export default function ProgressPage({ sb, userId }: { sb: SupabaseClient; userI
   const next = !points.length ? { href: "#/new", label: track === "competition" ? "Log a game" : "Log a practice" }
     : canSetGoal && !goalRows.length ? { href: "#/progress?view=goals", label: "Set a goal" }
     : track === "practice" ? { href: "#/tests", label: lastTest ? "Do a court test" : "Do your first court test" }
-    : latestGame ? { href: `#/sessions/${latestGame.sessionId}?tab=video&ask=1`, label: "Ask for a rating" }
+    : latestGame ? { href: `#/sessions/${latestGame.sessionId}?tab=players`, label: "Ask for a rating" }
     : { href: "#/new", label: "Log a game" };
 
   return (

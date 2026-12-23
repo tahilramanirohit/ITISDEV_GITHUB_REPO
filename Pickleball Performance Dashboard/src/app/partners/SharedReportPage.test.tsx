@@ -64,6 +64,21 @@ describe("Shared report", () => {
     expect(rpc).not.toHaveBeenCalledWith("rate_shared_skill", expect.objectContaining({ p_skill: "serve" }));
   });
 
+  it("asks whether the partner played before they can rate", async () => {
+    let played = false;
+    const rpc = vi.fn(async (fn: string) => {
+      if (fn === "shared_report") return { data: { session: { id: "s1", title: "Club game", session_date: "2026-10-18", session_context: "casual_match",
+        play_format: "doubles", owner_id: "p", owner_name: "Pia" }, result: null, video_path: null, focus_skills: ["dinking"], with_video: false, my_ratings: {}, can_rate: played }, error: null };
+      if (fn === "my_game_shares") return { data: [{ id: "t1", session_id: "s1", status: "pending" }], error: null };
+      if (fn === "respond_game_tag") played = true;
+      return { data: fn.startsWith("session_") ? [] : null, error: null };
+    });
+    renderAt(rpc);
+    fireEvent.click(await screen.findByRole("button", { name: "Yes, I played" }));
+    expect(await screen.findByRole("slider", { name: /^Dinking rating/ })).toBeTruthy();
+    expect(rpc).toHaveBeenCalledWith("respond_game_tag", { p_id: "t1", p_accept: true, p_always: false });
+  });
+
   it("explains when the session is no longer shared", async () => {
     renderAt(vi.fn(async () => ({ data: null, error: { message: "partners: this session is not shared with you" } })));
     expect(await screen.findByText("This session is not shared with you")).toBeTruthy();

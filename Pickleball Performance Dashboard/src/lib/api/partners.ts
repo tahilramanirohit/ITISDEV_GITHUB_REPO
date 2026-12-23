@@ -50,6 +50,8 @@ export type SharedReport = {
   video_path: string | null;
   focus_skills?: SelfSkill[];
   with_video?: boolean;
+  /** False when the caller did not play in the game (missing before database update 19). */
+  can_rate?: boolean;
   /** The caller's own ratings of the asked skills. */
   my_ratings?: Partial<Record<SelfSkill, number>>;
 };

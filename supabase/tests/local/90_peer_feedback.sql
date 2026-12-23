@@ -1,5 +1,5 @@
--- Targeted peer feedback: the owner picks up to 3 skills; the partner rates only those,
--- sees the video only when it is shared, and loses access when the share stops.
+-- Targeted peer feedback: the owner picks up to 3 skills; the partner sees the video only when it
+-- is shared, and loses access when the share stops. Rating needs having played (update 19).
 \set ON_ERROR_STOP 1
 set client_min_messages = notice;
 
@@ -32,6 +32,10 @@ insert into public.self_assessments (session_id, owner_id, ratings) values
   ('5e100000-0000-4000-8000-000000000001', 'e1111111-1111-4111-8111-111111111111', '{"dinking": 4, "third_shot": 3, "serve": 5}');
 
 select tests.make_buddies('e1111111-1111-4111-8111-111111111111', 'e2222222-2222-4222-8222-222222222222');
+-- Kyle played in both sessions.
+insert into public.game_tags (session_id, owner_id, tagged_id, status) values
+  ('5e100000-0000-4000-8000-000000000001', 'e1111111-1111-4111-8111-111111111111', 'e2222222-2222-4222-8222-222222222222', 'accepted'),
+  ('5e100000-0000-4000-8000-000000000002', 'e1111111-1111-4111-8111-111111111111', 'e2222222-2222-4222-8222-222222222222', 'accepted');
 set role authenticated;
 -- ── Olga and Kyle link ──────────────────────────────────────────────────
 select set_config('request.jwt.claim.sub', 'e1111111-1111-4111-8111-111111111111', false);
@@ -65,8 +69,8 @@ select public.rate_shared_skill('5e100000-0000-4000-8000-000000000001', 'dinking
 select public.rate_shared_skill('5e100000-0000-4000-8000-000000000001', 'dinking', 2::smallint);
 select tests.expect_true((select rating = 2 from public.session_peer_ratings('5e100000-0000-4000-8000-000000000001') where skill = 'dinking'),
   'the partner rates an asked skill, and can change the rating');
-select tests.expect_error($$ select public.rate_shared_skill('5e100000-0000-4000-8000-000000000001', 'serve', 3::smallint) $$,
-  'the partner cannot rate a skill that was not asked about');
+select tests.expect_error($$ select public.rate_shared_skill('5e100000-0000-4000-8000-000000000001', 'lobbing', 3::smallint) $$,
+  'only real skills can be rated');
 select tests.expect_error($$ select public.rate_shared_skill('5e100000-0000-4000-8000-000000000001', 'dinking', 6::smallint) $$,
   'ratings go from 1 to 5');
 select tests.expect_error($$ insert into public.peer_ratings (session_id, owner_id, author_id, skill, rating) values
@@ -104,12 +108,9 @@ select set_config('request.jwt.claim.sub', 'e2222222-2222-4222-8222-222222222222
 select set_config('request.jwt.claims', '{"sub":"e2222222-2222-4222-8222-222222222222","is_anonymous":false}', false);
 select tests.expect_true((select r -> 'video_path' = 'null'::jsonb and r -> 'result' = 'null'::jsonb and not (r ->> 'with_video')::boolean
   from public.shared_report('5e100000-0000-4000-8000-000000000001') r), 'a ratings-only share leaves out the video and its report');
-select tests.expect_count($$ select 1 from storage.objects where bucket_id = 'session-videos' $$, 0,
-  'a ratings-only share cannot read the video file');
-select tests.expect_count($$ select 1 from public.peer_ratings $$, 0,
-  'the partner no longer sees a rating of a skill that is not asked about any more');
-select tests.expect_error($$ select public.rate_shared_skill('5e100000-0000-4000-8000-000000000001', 'dinking', 3::smallint) $$,
-  'or rate it');
+select tests.expect_true(not public.partner_can_view_video((select storage_path from public.shared_game('5e100000-0000-4000-8000-000000000001') g,
+  jsonb_to_record(g) as x(video_path text), lateral (select x.video_path as storage_path) y)), 'a ratings-only share does not open the video file');
+select tests.expect_count($$ select 1 from public.peer_ratings $$, 1, 'the partner still sees the rating they gave');
 select public.rate_shared_skill('5e100000-0000-4000-8000-000000000002', 'consistency', 4::smallint);
 select tests.expect_true((select count(*) = 2 from public.shared_with_me()), 'a session without a video can be shared for ratings');
 
@@ -117,12 +118,14 @@ select tests.expect_true((select count(*) = 2 from public.shared_with_me()), 'a 
 select set_config('request.jwt.claim.sub', 'e1111111-1111-4111-8111-111111111111', false);
 select set_config('request.jwt.claims', '{"sub":"e1111111-1111-4111-8111-111111111111","is_anonymous":false}', false);
 select public.unshare_session('5e100000-0000-4000-8000-000000000002', 'e2222222-2222-4222-8222-222222222222');
+select public.untag_buddy_in_game('5e100000-0000-4000-8000-000000000001', 'e2222222-2222-4222-8222-222222222222');
+select public.untag_buddy_in_game('5e100000-0000-4000-8000-000000000002', 'e2222222-2222-4222-8222-222222222222');
 select tests.expect_count($$ select 1 from public.session_peer_ratings('5e100000-0000-4000-8000-000000000002') $$, 1,
   'the owner keeps ratings after the share stops');
 select set_config('request.jwt.claim.sub', 'e2222222-2222-4222-8222-222222222222', false);
 select set_config('request.jwt.claims', '{"sub":"e2222222-2222-4222-8222-222222222222","is_anonymous":false}', false);
 select tests.expect_error($$ select public.rate_shared_skill('5e100000-0000-4000-8000-000000000002', 'consistency', 5::smallint) $$,
-  'after the share stops the partner cannot rate');
+  'once removed from the game, the partner cannot rate');
 select tests.expect_count($$ select 1 from public.peer_ratings $$, 0, 'or read their ratings');
 reset role;
 select set_config('request.jwt.claims', '', false);

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeftRight } from "lucide-react";
+import { ArrowLeftRight, Pencil } from "lucide-react";
 import type { AnalysisResultV1, ShotEvent, ShotType } from "../../lib/analysis/contract";
 import { PUBLIC_SHOT_TYPES, SHOT_TYPES } from "../../lib/analysis/contract";
 import { SHOT_INFO, countByType, courtPlayers, formatClock, shotsByPlayer, shotsOf } from "../../lib/analysis/shotLabels";
@@ -35,7 +35,10 @@ function useTeamFixes(key: string | undefined): [Record<number, Side>, (next: Re
  * the left. Tap a shot to jump the video there. Teams come from which side of the net
  * each player was on, and can be fixed by hand when the video got them wrong.
  */
-export function ShotsPanel({ result, myPlayerId, onWatch, research = false, teamsKey, names = {} }: {
+export function ShotsPanel({ result, myPlayerId, onWatch, research = false, teamsKey, names = {}, onFix, note, owner }: {
+  /** Whose game it is when someone else is looking, so their shots are not called "You". */ owner?: string;
+  /** Someone who played can correct the shot they tapped. */ onFix?: (shot: ShotEvent) => void;
+  /** What they already suggested for a shot. */ note?: (shot: ShotEvent) => string | null;
   result: AnalysisResultV1; myPlayerId: number | null; onWatch?: (time: number) => void; research?: boolean;
   /** Names the player gave each person in the video (and session names); "Player 3" otherwise. */ names?: Record<number, string>;
   /** Where team fixes for this video are saved on the device. */ teamsKey?: string;
@@ -61,7 +64,7 @@ export function ShotsPanel({ result, myPlayerId, onWatch, research = false, team
   const isMe = (s: ShotEvent) => (myPlayerId != null ? s.hitter_track_id === myPlayerId : s.by_selected_player);
   const role = (s: ShotEvent): Exclude<Filter, "all"> => (isMe(s) ? "you" : shotSide(s) === mySide ? "partner" : "them");
   const name = (s: ShotEvent) => {
-    if (isMe(s)) return (s.hitter_track_id != null && names[s.hitter_track_id]) || "You";
+    if (isMe(s)) return (s.hitter_track_id != null && names[s.hitter_track_id]) || (owner ?? "You");
     if (s.hitter_track_id == null) return "Unknown player";
     return names[s.hitter_track_id] ?? `Player ${s.hitter_track_id}`;
   };
@@ -100,16 +103,16 @@ export function ShotsPanel({ result, myPlayerId, onWatch, research = false, team
         </button>}
       </div>
       <p className="mt-1 text-sm" style={{ color: INK_2 }}>
-        {onWatch ? "Tap a shot to watch it. " : ""}Your team is on the right.
+        {onFix ? "Tap a shot to watch it or fix it. " : onWatch ? "Tap a shot to watch it. " : ""}{owner ? `${owner}'s` : "Your"} team is on the right.
       </p>
 
       <PillTrack role="radiogroup" aria-label="Show shots by" activeIndex={filters.indexOf(filter)} className="mt-3 grid grid-cols-4 gap-1 rounded-full p-1" style={{ background: TABBAR, border: `1px solid ${LINE}` }}>
         {filters.map((f) => (
           <button key={f} type="button" role="radio" aria-checked={filter === f} onClick={() => setFilter(f)}
-            aria-label={`${{ all: "All", you: "You", partner: "Partner", them: "Them" }[f]}, ${counts[f]} shot${counts[f] === 1 ? "" : "s"}`}
+            aria-label={`${{ all: "All", you: owner ?? "You", partner: "Partner", them: "Them" }[f]}, ${counts[f]} shot${counts[f] === 1 ? "" : "s"}`}
             className={`min-h-[40px] rounded-full text-[13px] font-bold ${filter === f ? "pill-on" : ""} ${pressable}`}
             style={filter === f ? undefined : { color: INK }}>
-            {{ all: "All", you: "You", partner: "Partner", them: "Them" }[f]}
+            {{ all: "All", you: owner ?? "You", partner: "Partner", them: "Them" }[f]}
             <span className="ml-1 text-[11px] opacity-70">{counts[f]}</span>
           </button>
         ))}
@@ -135,20 +138,24 @@ export function ShotsPanel({ result, myPlayerId, onWatch, research = false, team
               <li key={`${shot.time_seconds}-${shot.hitter_track_id}`} className="flex flex-col">
                 {newRally && <p className="my-1 self-center rounded-full px-2.5 py-0.5 text-[11px] font-bold" style={{ background: TABBAR, border: `1px solid ${LINE}`, color: INK_3 }}>
                   Rally {shot.rally_index + 1} · {formatClock(shot.time_seconds)}</p>}
-                <button type="button" disabled={!onWatch}
+                <button type="button" disabled={!onWatch && !onFix} aria-expanded={onFix ? active : undefined}
                   onClick={() => { setSelected(shot.time_seconds); onWatch?.(shot.time_seconds); }}
                   aria-label={`${label}, ${info.name} at ${formatClock(shot.time_seconds)}${onWatch ? ". Jump the video here" : ""}`}
                   className={`flex max-w-[88%] items-end gap-1.5 text-left ${right ? "flex-row-reverse self-end" : "self-start"} transition-transform duration-100 active:scale-[0.97] motion-reduce:transition-none disabled:cursor-default`}>
                   <span aria-hidden="true" className="grid h-[26px] w-[26px] shrink-0 place-items-center rounded-full text-[10px] font-extrabold" style={avatar}>
-                    {r === "you" ? "You" : shot.hitter_track_id ?? "?"}</span>
+                    {r === "you" ? owner?.slice(0, 1) ?? "You" : shot.hitter_track_id ?? "?"}</span>
                   <span className={`block px-3 py-1.5 ${right ? "rounded-[16px] rounded-br-[4px]" : "rounded-[16px] rounded-bl-[4px]"}`}
                     style={{ ...bubble, boxShadow: active ? `0 0 0 2px ${INK}` : "none" }}>
                     <span className="block text-[11px] font-semibold" style={{ opacity: 0.75 }}>{label} · <span style={{ ...numStyle, fontWeight: 700, fontSize: 13 }}>{formatClock(shot.time_seconds)}</span></span>
                     <span className="block text-[13px] font-bold leading-snug">{info.name}
                       {shot.contact === "volley" && !["volley", "counter", "erne"].includes(shot.shot_type) ? ", out of the air" : ""}
                       {shot.landed_in === false ? ", landed out" : ""}</span>
+                    {note?.(shot) && <span className="block text-[12px] font-semibold leading-snug">{note(shot)}</span>}
                   </span>
                 </button>
+                {onFix && active && <button type="button" onClick={() => onFix(shot)} aria-label={`Wrong? Fix it: ${info.name} at ${formatClock(shot.time_seconds)}`}
+                  className={`mt-1 inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-sm font-bold ${right ? "mr-8 self-end" : "ml-8 self-start"} ${pressable}`}
+                  style={{ border: `1px solid ${LINE_STRONG}`, color: INK }}><Pencil size={14} aria-hidden="true" />Wrong? Fix it</button>}
               </li>
             );
           })}
@@ -171,7 +178,7 @@ export function ShotsPanel({ result, myPlayerId, onWatch, research = false, team
         </dl>
       </details>
 
-      {editing && <TeamsSheet players={players.map((p) => p.player_id)} sideOf={sideOf} myPlayerId={meId} names={names}
+      {editing && <TeamsSheet players={players.map((p) => p.player_id)} sideOf={sideOf} myPlayerId={meId} names={owner && meId != null ? { ...names, [meId]: names[meId] ?? owner } : names}
         onMove={(id) => setFixes({ ...fixes, [id]: other(sideOf.get(id) ?? "near") })}
         onReset={() => setFixes({})} onClose={() => setEditing(false)} />}
     </Card>

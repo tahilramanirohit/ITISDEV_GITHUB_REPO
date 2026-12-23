@@ -44,6 +44,15 @@ export async function countPendingGameShares(sb: SupabaseClient, userId: string)
   return error ? 0 : count ?? 0;
 }
 
+/** Someone the owner added to a game, and whether they said they played. */
+export type GameTag = { id: string; tagged_id: string; status: "pending" | "accepted" | "declined" };
+
+/** The buddies added to one of the player's own games. Null before the game-share update. */
+export async function listGameTags(sb: SupabaseClient, sessionId: string): Promise<GameTag[] | null> {
+  const { data, error } = await sb.from("game_tags").select("id, tagged_id, status").eq("session_id", sessionId);
+  return error ? null : (data ?? []) as GameTag[];
+}
+
 export async function tagBuddiesInGame(sb: SupabaseClient, sessionId: string, playerIds: string[]): Promise<number> {
   if (!playerIds.length) return 0;
   const { data, error } = await sb.rpc("tag_buddies_in_game", { p_session_id: sessionId, p_players: playerIds });

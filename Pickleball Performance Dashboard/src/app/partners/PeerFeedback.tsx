@@ -5,6 +5,7 @@ import {
   formatVideoTime, inviteBuddyAsPartner, listNotes, listPartners, listSessionShares, partnerErrorText, shareSession, unshareSession,
   type PartnerLink, type PeerNote, type SessionShare,
 } from "../../lib/api/partners";
+import { tagBuddiesInGame } from "../../lib/api/gameShares";
 import { initials } from "../../lib/api/players";
 import { SKILL_INFO, type SelfRatings, type SelfSkill } from "../../lib/coaching/selfAssessment";
 import { askSkillOrder, comparePeer, peerAuthors, type PeerRating } from "../../lib/coaching/peerFeedback";
@@ -81,13 +82,13 @@ function AskSheet({ partners, shares, goalSkills, hasVideo, initialPartner, sess
         <h3 className="mt-5 text-xl font-extrabold leading-tight" style={{ color: INK }}>Who should look at it?</h3>
         <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Who">{partners.map((p) => <Chip key={p.id} selected={partnerId === p.other_id}
           onClick={() => pickPartner(p.other_id!)}>{p.other_name}{existing(p.other_id) ? " · asked" : ""}</Chip>)}</div>
-        {partners.length === 1 && <p className="mt-2 text-sm" style={{ color: INK_2 }}>Only your video partners can be asked.{" "}
+        {partners.length === 1 && <p className="mt-2 text-sm" style={{ color: INK_2 }}>Only video partners can be asked here.{" "}
           <a href="#/players?section=partners" className="font-bold underline" style={{ color: ACCENT_INK }}>Partner with another buddy</a></p>}
         <div className="mt-5 flex items-baseline justify-between gap-3">
           <h3 className="text-xl font-extrabold leading-tight" style={{ color: INK }}>Which shots would you like feedback on?</h3>
           <span className="shrink-0 text-sm font-bold tabular-nums" style={{ color: full ? ACCENT_INK : INK_2 }} aria-live="polite">{skills.length} of {MAX_ASK_SKILLS}</span>
         </div>
-        <p className="mt-1 text-sm" style={{ color: INK_2 }}>Pick up to {MAX_ASK_SKILLS}.</p>
+        <p className="mt-1 text-sm" style={{ color: INK_2 }}>Pick up to {MAX_ASK_SKILLS}. Only someone who played can rate; anyone else can comment.</p>
         <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Skills to look at">
           {order.map((s) => <Chip key={s} selected={skills.includes(s)} disabled={full && !skills.includes(s)} onClick={() => toggle(s)}>{SKILL_INFO[s].label}</Chip>)}
         </div>
@@ -268,7 +269,7 @@ export function PeerFeedback({ sb, sessionId, hasVideo, selfRatings, peerRatings
           <img src={mascotUrl} alt="" aria-hidden="true" className="h-12 w-9 shrink-0 object-contain" />
           <div className="min-w-0 flex-1">
             <h3 className="text-[15px] font-extrabold" style={{ color: INK }}>Get a partner's view</h3>
-            <p className="mt-0.5 text-[13px]" style={{ color: INK_2 }}>Ask someone you trust to rate a skill{hasVideo ? " and leave notes on the video" : ""}. Your check-in, journal and plan stay private.</p>
+            <p className="mt-0.5 text-[13px]" style={{ color: INK_2 }}>Ask someone who played to rate a skill{hasVideo ? " and leave notes on the video" : ""}. Your check-in, journal and plan stay private.</p>
           </div>
         </div>
         {error && <div className="mt-3"><Notice tone="warn">{error}</Notice></div>}
@@ -306,6 +307,8 @@ export function PeerFeedback({ sb, sessionId, hasVideo, selfRatings, peerRatings
         sessionTitle={sessionTitle} initialPartner={asking.partner} onClose={() => setAsking(null)}
         onSend={async (partnerId, skills, withVideo) => {
           await shareSession(sb, sessionId, partnerId, skills, withVideo);
+          // Rating needs having played: they confirm it on their side before they can rate.
+          await tagBuddiesInGame(sb, sessionId, [partnerId]).catch(() => 0);
           setNotice(`Sent to ${nameOf(partnerId)}. You both find it under Players → Shared.`);
           void load();
           onChanged?.();
