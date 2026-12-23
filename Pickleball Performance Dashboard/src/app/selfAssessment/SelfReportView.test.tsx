@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { buildSelfReport, type SelfProgressRow } from "../../lib/coaching/selfAssessment";
-import { SelfReportView } from "./SelfReportView";
+import { reportHeadline, SelfReportView } from "./SelfReportView";
 
 afterEach(() => { cleanup(); window.localStorage.clear(); });
 
@@ -17,14 +17,32 @@ describe("Practice plan (less text)", () => {
     const drill = report.focus[0].drill;
     // The drill's steps appear once (under "Your next week"), not again in the focus card.
     expect(container.textContent!.split(drill.how).length - 1).toBe(1);
-    expect(screen.getByText(`Drill: ${drill.name}`)).toBeTruthy();
-    expect(screen.getByText(`${report.focus.length} things to practice before your next game.`)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${report.focus[0].label}`) }));
+    expect(container.textContent!.split(drill.how).length - 1).toBe(1);
+    expect(container.textContent).toContain(`Drill: ${drill.name}`);
+    expect(screen.getByText(`${report.focus.length} things to work on`)).toBeTruthy();
     expect(screen.getAllByText("Why?").length).toBeGreaterThan(0);
     expect(screen.getAllByText("How").length).toBeGreaterThan(0);
     expect(screen.queryByText(/This plan comes from your own ratings/)).toBeNull();
     expect(screen.getByText("From your own ratings, not measured.")).toBeTruthy();
-    expect(screen.getByText("Serve")).toBeTruthy();
-    expect(screen.queryByText("Dinking", { selector: "li span" })).toBeNull();
+    const moved = within(screen.getByRole("region", { name: "What moved" }));
+    expect(moved.getByText("Serve")).toBeTruthy();
+    expect(moved.queryByText("Dinking")).toBeNull();
+  });
+
+  it("opens with one takeaway, and puts recovery first when injured", () => {
+    expect(reportHeadline(report)).toMatch(/^Your .+ (is|are) solid\. Now work on your .+\.$/);
+    expect(reportHeadline(report, true)).toBe("Recover first. Your drills can wait.");
+    expect(reportHeadline({ ...report, strengths: [] })).toMatch(/^Next, work on your /);
+    expect(reportHeadline({ ...report, focus: [] })).toBe("Every skill at 5. Keep it going.");
+  });
+
+  it("lists every rating of the game and lets the player edit them", () => {
+    const onEdit = vi.fn();
+    render(<SelfReportView report={report} progress={null} onEdit={onEdit} ratings={{ serve: 4, dinking: 2, return: 3 }} />);
+    expect(screen.getByText("All 3 ratings")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Edit my ratings" }));
+    expect(onEdit).toHaveBeenCalled();
   });
 
   it("fills the week's checklist bar as steps are ticked", () => {

@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { HeartPulse } from "lucide-react";
 import { injuryErrorText, startInjury } from "../../lib/api/injury";
-import { ACTION, CHECK, INK, INK_3, LINE, ON_CHECK, SURFACE, SURFACE_2 } from "../theme";
+import { ACTION, CHECK, CHECK_FILL, INK, INK_3, LINE, ON_CHECK, SURFACE, SURFACE_2 } from "../theme";
 import { Notice, cardStyle } from "../shell/primitives";
 
 /**
@@ -10,15 +10,16 @@ import { Notice, cardStyle } from "../shell/primitives";
  * A labelled on/off switch; `status` is a short line under the name (e.g. "Since Nov 11"),
  * never an explanation.
  */
-export function RecoverySwitch({ on, onChange, busy = false, status }: {
+export function RecoverySwitch({ on, onChange, busy = false, status, bare = false }: {
   on: boolean; onChange: (next: boolean) => void; busy?: boolean; status?: string;
+  /** Inside a card that already draws the edge. */ bare?: boolean;
 }) {
   return (
     <button type="button" role="switch" aria-checked={on} aria-label="Recovery mode" disabled={busy} onClick={() => onChange(!on)}
       className="flex min-h-[60px] w-full items-center gap-3 rounded-[16px] px-3 py-2.5 text-left transition-colors disabled:opacity-70"
-      style={{ background: on ? SURFACE_2 : SURFACE, border: `1px solid ${on ? CHECK : LINE}` }}>
+      style={{ background: on ? SURFACE_2 : SURFACE, border: bare ? "none" : `1px solid ${on ? CHECK : LINE}` }}>
       <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-full transition-colors"
-        style={on ? { background: CHECK, color: ON_CHECK } : { background: SURFACE_2, color: INK }}>
+        style={on ? { background: CHECK_FILL, color: ON_CHECK } : { background: SURFACE_2, color: INK }}>
         <HeartPulse size={20} />
       </span>
       <span className="min-w-0 flex-1">
@@ -40,7 +41,7 @@ export function RecoveryEntry({ sb, onChanged }: { sb: SupabaseClient; onChanged
   const [error, setError] = useState("");
   return (
     <section aria-label="Recovery mode" className="rounded-[18px] p-1" style={cardStyle}>
-      <RecoverySwitch on={false} busy={busy} status={busy ? "Turning on…" : undefined} onChange={async () => {
+      <RecoverySwitch bare on={false} busy={busy} status={busy ? "Turning on…" : undefined} onChange={async () => {
         setBusy(true); setError("");
         try { await startInjury(sb, null, null); onChanged(); } catch (e) { setError(injuryErrorText(e)); } finally { setBusy(false); }
       }} />

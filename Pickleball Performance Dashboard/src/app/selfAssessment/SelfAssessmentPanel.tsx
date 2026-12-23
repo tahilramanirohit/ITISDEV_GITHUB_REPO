@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ArrowLeft, Frown, Meh, Minus, Plus, Smile, Sparkles } from "lucide-react";
 import {
@@ -58,10 +58,12 @@ function AutoTag() {
  * `recovery` (from the post-game step) makes the plan lighter after a hard session;
  * `injured` (recovery mode is on) turns it into a recovery plan.
  */
-export function SelfAssessmentPanel({ sb, session, recovery, onSaved, peerRatings = [], injured = false }: {
+export function SelfAssessmentPanel({ sb, session, recovery, onSaved, peerRatings = [], injured = false, result, checklist }: {
   sb: SupabaseClient; session: SessionRow; recovery?: RecoveryLevels | null; onSaved?: () => void; injured?: boolean;
   /** Partners' ratings of this session; a skill they rated lower becomes the first focus. */
   peerRatings?: PeerRating[];
+  /** The game's result line and unfinished checklist, placed under the takeaway once rated. */
+  result?: ReactNode; checklist?: ReactNode;
 }) {
   const { analytics } = useDataUse();
   const [saved, setSaved] = useState<SelfAssessment | null | undefined>(undefined);
@@ -86,7 +88,7 @@ export function SelfAssessmentPanel({ sb, session, recovery, onSaved, peerRating
     try {
       const [items, all] = await Promise.all([listSessions(sb), listSelfAssessments(sb)]);
       const found = previousAssessment(session, items.map((i) => i.session), all);
-      setPrevious(found ? { label: `${found.session.title} (${found.session.session_date})`, ratings: found.assessment.ratings } : null);
+      setPrevious(found ? { label: `${found.session.title}, ${new Date(`${found.session.session_date}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`, ratings: found.assessment.ratings } : null);
     } catch {
       setPrevious(null);
     }
@@ -150,7 +152,7 @@ export function SelfAssessmentPanel({ sb, session, recovery, onSaved, peerRating
 
   if (!editing && saved && report) {
     return <SelfReportView report={report} previousLabel={previous?.label} sessionTitle={session.title} playFormat={session.play_format} planKey={session.id}
-      progress={progress}
+      progress={progress} ratings={saved.ratings} injured={injured} result={result} checklist={checklist}
       onEdit={() => { setEditing(true); setStep(0); }} />;
   }
 
@@ -192,13 +194,14 @@ export function SelfAssessmentPanel({ sb, session, recovery, onSaved, peerRating
 
   return (
     <div className="space-y-4">
+      {step === 0 && (result || checklist) && <div className="space-y-6 pb-2">{result}{checklist}</div>}
       <div>
         <h2 className="text-xl font-extrabold tracking-tight" style={{ color: INK }}>Rate your game</h2>
         <div className="mt-1.5"><ChecklistBar bare label="Skills rated" done={ratedCount} total={SELF_SKILLS.length} count={`${ratedCount} of ${SELF_SKILLS.length} rated`} /></div>
         {/* Steps as underlined tabs; any step can be opened directly. */}
         <nav aria-label="Rating steps" className="mt-2 flex gap-5 overflow-x-auto border-b" style={{ borderColor: BORDER }}>
           {STEPS.map((s, i) => <button key={s} type="button" onClick={() => { setError(""); setStep(i); }} aria-current={i === step ? "step" : undefined}
-            className="-mb-px min-h-[40px] shrink-0 border-b-[3px] py-2 text-sm font-semibold"
+            className="-mb-px min-h-[40px] shrink-0 border-b-[3px] py-2 text-sm font-semibold transition-colors"
             style={i === step ? { color: INK, borderColor: PICKLE } : { color: i < step ? GREEN : WHITE_DIM, borderColor: "transparent" }}>{s}</button>)}
         </nav>
         {step === 0 && <p className="mt-3 text-sm" style={{ color: WHITE_DIM }}>Hold a ball, let go to rate. Skip anything that didn't come up.</p>}

@@ -94,7 +94,7 @@ export function SharedSection({ data, onOpen }: { data: PlayersData; onOpen: (s:
 
     {due.length + mine.length + done.length === 0 && <Card>
       <p className="text-sm" style={{ color: WHITE_DIM }}>Nothing shared yet. Partner with a buddy for video feedback, then share a session from
-        its Rate &amp; plan tab with <b>Ask for feedback</b>. You both see it here: they watch and rate it, you see their feedback.</p>
+        its Video page with <b>Ask for feedback</b>. You both see it here: they watch and rate it, you see their feedback.</p>
       <PrimaryButton className="mt-3" tone="light" onClick={() => onOpen("partners")}>Go to My partners</PrimaryButton>
     </Card>}
   </>;

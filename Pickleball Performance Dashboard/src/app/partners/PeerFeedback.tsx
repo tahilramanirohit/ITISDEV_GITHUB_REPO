@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Clock, MessageSquareText, Send, X } from "lucide-react";
 import {
@@ -10,9 +9,10 @@ import { initials } from "../../lib/api/players";
 import { SKILL_INFO, type SelfRatings, type SelfSkill } from "../../lib/coaching/selfAssessment";
 import { askSkillOrder, comparePeer, peerAuthors, type PeerRating } from "../../lib/coaching/peerFeedback";
 import {
-  ACCENT, ACCENT_INK, ACCENT_SOFT, ACTION, ACTION_EDGE, CHECK, INK, INK_2, INK_3, LINE, LINE_STRONG, ON_ACTION, SURFACE, SURFACE_2, WARN,
+  ACCENT, ACCENT_INK, ACCENT_SOFT, ACTION, ACTION_EDGE, CHECK, INK, INK_2, INK_3, LINE, ON_ACTION, SURFACE_2, WARN,
 } from "../theme";
 import { Chip, Notice, PreferenceSwitch, cardStyle, mascotUrl, numStyle, pressable } from "../shell/primitives";
+import { BottomSheet } from "../shell/BottomSheet";
 
 function Avatar({ name }: { name: string }) {
   return <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-bold"
@@ -44,7 +44,6 @@ function AskSheet({ partners, shares, goalSkills, hasVideo, initialPartner, sess
   const startSkills = (share: SessionShare | undefined) => share ? share.focus_skills.slice(0, MAX_ASK_SKILLS) : goalSkills.slice(0, 1);
   const [skills, setSkills] = useState<SelfSkill[]>(startSkills(existing(partnerId)));
   const [withVideo, setWithVideo] = useState(hasVideo && (existing(partnerId)?.with_video ?? true));
-  const dialogRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const name = partners.find((p) => p.other_id === partnerId)?.other_name ?? null;
@@ -61,13 +60,14 @@ function AskSheet({ partners, shares, goalSkills, hasVideo, initialPartner, sess
   const full = skills.length >= MAX_ASK_SKILLS;
   const nothingToDo = skills.length === 0;
 
-  async function send() {
+  async function send(close: () => void) {
     if (!partnerId) return setError("Pick who to ask.");
     if (nothingToDo) return setError("Pick at least one skill for a ratings-only request.");
     setBusy(true);
     setError("");
     try {
       await onSend(partnerId, skills, withVideo);
+      close();
     } catch (e) {
       setError(partnerErrorText(e));
       setBusy(false);
@@ -75,30 +75,9 @@ function AskSheet({ partners, shares, goalSkills, hasVideo, initialPartner, sess
   }
 
   const skillNames = skills.map((s) => SKILL_INFO[s].label.toLowerCase());
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    const root = dialogRef.current;
-    const oldOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    root?.focus();
-    return () => { document.body.style.overflow = oldOverflow; previous?.focus(); };
-  }, []);
-
-  // Rendered on <body> so the phone tab bar and page layers never cover it.
-  return createPortal(
-    <div className="fixed inset-0 z-[60] flex items-end justify-center">
-      <button type="button" aria-label="Close" className="pp-fade absolute inset-0 cursor-default" style={{ background: "rgba(5,10,7,.6)" }} onClick={onClose} />
-      <div ref={dialogRef} tabIndex={-1} onKeyDown={(e) => {
-        if (e.key === "Escape" && !busy) onClose();
-        if (e.key !== "Tab") return;
-        const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], [tabindex="0"]'));
-        const first = buttons[0], last = buttons[buttons.length - 1];
-        if (e.shiftKey && (document.activeElement === first || document.activeElement === e.currentTarget)) { e.preventDefault(); last?.focus(); }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
-      }} role="dialog" aria-modal="true" aria-label="Ask for feedback" className="pp-sheet relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-[22px] px-4 pt-4"
-        style={{ background: SURFACE, borderTop: `1px solid ${LINE_STRONG}`, paddingBottom: "max(16px, env(safe-area-inset-bottom))" }}>
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full" style={{ background: LINE_STRONG }} aria-hidden="true" />
-        <div className="flex items-start justify-between gap-2"><div><h2 className="text-2xl font-extrabold" style={{ color: INK }}>{name ? `Ask ${name} for feedback` : "Ask for feedback"}</h2><p className="mt-1 text-base" style={{ color: INK_2 }}>On {sessionTitle}</p></div><button type="button" aria-label="Close feedback request" onClick={onClose} disabled={busy} className="grid h-11 w-11 shrink-0 place-items-center"><X size={20} /></button></div>
+  return (
+    <BottomSheet label="Ask for feedback" onClose={onClose} canClose={!busy}>{(close) => <>
+        <div className="flex items-start justify-between gap-2"><div><h2 className="text-2xl font-extrabold" style={{ color: INK }}>{name ? `Ask ${name} for feedback` : "Ask for feedback"}</h2><p className="mt-1 text-base" style={{ color: INK_2 }}>On {sessionTitle}</p></div><button type="button" aria-label="Close feedback request" onClick={close} disabled={busy} className="grid h-11 w-11 shrink-0 place-items-center"><X size={20} /></button></div>
         <h3 className="mt-5 text-xl font-extrabold leading-tight" style={{ color: INK }}>Who should look at it?</h3>
         <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Who">{partners.map((p) => <Chip key={p.id} selected={partnerId === p.other_id}
           onClick={() => pickPartner(p.other_id!)}>{p.other_name}{existing(p.other_id) ? " · asked" : ""}</Chip>)}</div>
@@ -117,13 +96,13 @@ function AskSheet({ partners, shares, goalSkills, hasVideo, initialPartner, sess
           : <p className="py-4 text-base" style={{ color: INK_2 }}>Ratings only. Your ratings, journal and plan stay private.</p>}
         </div>
         {error && <div className="mt-2"><Notice tone="error">{error}</Notice></div>}
-        <button type="button" disabled={busy || !partnerId || nothingToDo} onClick={() => void send()}
+        <button type="button" disabled={busy || !partnerId || nothingToDo} onClick={() => void send(close)}
           className={`mt-3 inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full text-base font-extrabold ${pressable}`}
           style={{ background: ACTION, color: ON_ACTION, border: `1px solid ${ACTION_EDGE}` }}>
           <Send size={18} aria-hidden="true" />{busy ? "Sending…" : name ? `Send to ${name}` : "Pick who to ask"}</button>
         {skillNames.length > 0 && <span className="sr-only">Asking about {skillNames.join(", ")}</span>}
-      </div>
-    </div>, document.body);
+    </>}</BottomSheet>
+  );
 }
 
 /**
@@ -327,9 +306,8 @@ export function PeerFeedback({ sb, sessionId, hasVideo, selfRatings, peerRatings
         sessionTitle={sessionTitle} initialPartner={asking.partner} onClose={() => setAsking(null)}
         onSend={async (partnerId, skills, withVideo) => {
           await shareSession(sb, sessionId, partnerId, skills, withVideo);
-          setAsking(null);
           setNotice(`Sent to ${nameOf(partnerId)}. You both find it under Players → Shared.`);
-          await load();
+          void load();
           onChanged?.();
         }} />}
     </section>

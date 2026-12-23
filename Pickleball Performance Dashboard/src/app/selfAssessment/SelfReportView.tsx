@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
-import { Check, ChevronDown, ChevronRight, Clock, Dumbbell, Target, TrendingDown, TrendingUp, Minus, Video } from "lucide-react";
-import { SKILL_INFO, type SelfProgressRow, type SelfReport } from "../../lib/coaching/selfAssessment";
+import { useId, useMemo, useState, type ReactNode } from "react";
+import { Check, ChevronDown } from "lucide-react";
+import { SELF_SKILLS, SKILL_INFO, skillInfo, type SelfProgressRow, type SelfRatings, type SelfReport } from "../../lib/coaching/selfAssessment";
 import { TermHelp } from "./TermHelp";
 import { ChecklistBar } from "../shell/ChecklistBar";
-import { ACCENT_INK, ACTION, ACTION_SOFT, BORDER, CHECK, DISPLAY_FONT, GREEN, GREEN_BG, HERO, INK, ON_CHECK, ON_HERO, OPTIC, ORANGE, WHITE, WHITE_DIM, WHITE_SUB } from "../theme";
-import { Card, RingTile, SectionTitle, cardStyle, mascot2xUrl, mascotUrl, numStyle, pressable } from "../shell/primitives";
+import { FlatTitle, Statement, flatLine, flatRow } from "../shell/flat";
+import { ACCENT_INK, ACTION_SOFT, CHECK, DISPLAY_FONT, INK, ON_CHECK, OPTIC, ORANGE, WHITE, WHITE_DIM, WHITE_SUB } from "../theme";
+import { mascotUrl, numStyle, pressable } from "../shell/primitives";
 import { selfCoachScript } from "../../lib/coaching/coachScript";
 import { CoachLauncher } from "../coach/CoachPlayer";
 import { readPlanTicks, writePlanTicks } from "./planTicks";
@@ -25,42 +26,64 @@ export function ScoreRing({ value, size = 88 }: { value: number; size?: number }
   );
 }
 
-function RatingDots({ value }: { value: number }) {
+/** One focus skill as a flat row: what you rated it, and the target and reasons on tap. */
+function FocusRow({ index, item }: { index: number; item: SelfReport["focus"][number] }) {
+  const [open, setOpen] = useState(false);
   return (
-    <span className="inline-flex gap-1" aria-label={`${value} of 5`}>
-      {[1, 2, 3, 4, 5].map((n) => <span key={n} className="h-1.5 w-4 rounded-full" style={{ background: n <= value ? GREEN : "var(--pp-surface-2)" }} />)}
-    </span>
+    <li className="border-t" style={flatLine}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className={`flex min-h-[60px] w-full items-center gap-3 py-2.5 text-left ${pressable}`}>
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-bold" style={{ color: INK }}>{item.label}</span>
+          <span className="block text-[15px]" style={{ color: WHITE_DIM }}>Focus {index + 1}. Now {item.rating}, aim for {Math.min(5, item.rating + 1)}</span>
+        </span>
+        <ChevronDown size={20} className="shrink-0 transition-transform duration-200 ease-out" style={{ color: WHITE_SUB, transform: open ? "rotate(180deg)" : undefined }} aria-hidden="true" />
+      </button>
+      {/* Less text (professor's notes, 22 Nov): the drill is written out once, in the plan; the reasons sit behind "Why?". */}
+      {open && <div className="space-y-2 pb-3 text-[15px]">
+        <p style={{ color: INK }}>{item.observation}<TermHelp term={item.label} meaning={SKILL_INFO[item.skill].meaning} /></p>
+        <p style={{ color: INK }}>Drill: <b>{item.drill.name}</b></p>
+        <p className="font-semibold" style={{ color: INK }}>{item.target}</p>
+        <details>
+          <summary className="min-h-[44px] cursor-pointer py-2.5 font-semibold" style={{ color: ACCENT_INK }}>Why?</summary>
+          <p style={{ color: WHITE_DIM }}>{item.why} Picked because {item.reasons.join(", ")}.</p>
+        </details>
+      </div>}
+    </li>
   );
 }
 
-function FocusCard({ index, item }: { index: number; item: SelfReport["focus"][number] }) {
-  const [open, setOpen] = useState(index === 0);
-  return (
-    <Card className="!p-0 overflow-hidden">
-      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-3 p-4 text-left">
-        <span aria-hidden="true" className="grid h-14 w-14 shrink-0 place-items-center rounded-full"
-          style={{ background: `conic-gradient(${index === 0 ? ACTION : GREEN} ${item.rating * 20}%, var(--pp-surface-2) 0)` }}>
-          <span className="grid h-11 w-11 place-items-center rounded-full text-[15px]" style={{ ...numStyle, background: WHITE, color: INK }}>{item.rating}→{Math.min(5, item.rating + 1)}</span>
+/** One step of the week: tick it off on the left, open how to do it on the right. */
+function PlanStep({ title, detail, how, on, onToggle }: { title: string; detail: string; how?: string; on: boolean; onToggle: () => void }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return <li className="border-t" style={flatLine}>
+    <div className="flex items-center gap-2">
+      <button type="button" role="checkbox" aria-checked={on} onClick={onToggle}
+        className={`flex min-h-[60px] min-w-0 flex-1 items-center gap-3 py-2.5 text-left ${pressable}`}>
+        <span aria-hidden="true" className="grid h-7 w-7 shrink-0 place-items-center rounded-full transition-colors duration-150"
+          style={on ? { background: CHECK, color: ON_CHECK } : { border: `2px solid ${WHITE_SUB}` }}>{on && <Check size={16} strokeWidth={3.5} />}</span>
+        <span className="min-w-0">
+          <span className="block text-base font-bold" style={{ color: INK, textDecoration: on ? "line-through" : undefined }}>{title}</span>
+          <span className="block text-[15px] leading-snug" style={{ color: WHITE_DIM }}>{detail}</span>
         </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-xs font-bold" style={{ color: WHITE_SUB }}>Focus {index + 1}</span>
-          <span className="block text-base font-bold" style={{ color: INK }}>{item.title}</span>
-          <span className="mt-1 block"><RatingDots value={item.rating} /></span>
-        </span>
-        <ChevronDown size={20} style={{ color: WHITE_SUB, transform: open ? "rotate(180deg)" : undefined }} aria-hidden="true" />
       </button>
-      {/* Less text (professor's notes, 22 Nov): the drill is written out once, under "Your next week"; the reasons sit behind "Why?". */}
-      {open && <div className="space-y-2.5 border-t px-4 pb-4 pt-3 text-sm" style={{ borderColor: BORDER }}>
-        <p style={{ color: INK }}>{item.observation}<TermHelp term={item.label} meaning={SKILL_INFO[item.skill].meaning} /></p>
-        <p className="flex items-center gap-1.5 rounded-[12px] px-3 py-2 font-bold" style={{ background: GREEN_BG, color: GREEN }}><Dumbbell size={15} aria-hidden="true" /> Drill: {item.drill.name}</p>
-        <p className="flex items-start gap-1.5 font-semibold" style={{ color: INK }}><Target size={15} className="mt-0.5 shrink-0" style={{ color: GREEN }} />{item.target}</p>
-        <details className="text-sm">
-          <summary className="min-h-[36px] cursor-pointer font-semibold" style={{ color: ACCENT_INK }}>Why?</summary>
-          <p className="mt-1" style={{ color: WHITE_DIM }}>{item.why} Picked because {item.reasons.join(", ")}.</p>
-        </details>
-      </div>}
-    </Card>
-  );
+      {how && <button type="button" aria-expanded={open} aria-controls={id} aria-label={`How to do ${title}`} onClick={() => setOpen((v) => !v)}
+        className={`min-h-[44px] min-w-[44px] shrink-0 text-right text-[15px] font-bold ${pressable}`} style={{ color: ACCENT_INK }}>{open ? "Hide" : "How"}</button>}
+    </div>
+    {how && <p id={id} hidden={!open} className="pb-3 pl-10 text-[15px] leading-relaxed" style={{ color: WHITE_DIM }}>{how}</p>}
+  </li>;
+}
+
+/** The game's takeaway in one sentence: what works, then what to work on. */
+export function reportHeadline(report: SelfReport, injured = false): string {
+  const focus = report.focus[0]?.label.toLowerCase();
+  const best = report.strengths[0]?.title.toLowerCase();
+  if (injured) return "Recover first. Your drills can wait.";
+  if (!focus) return "Every skill at 5. Keep it going.";
+  const next = `work on ${focus.startsWith("moving") ? "" : "your "}${focus}`;
+  if (!best) return `Next, ${next}.`;
+  const plural = / & /.test(best) || /[^s]s$/.test(best);
+  return `Your ${best} ${plural ? "are" : "is"} solid. Now ${next}.`;
 }
 
 /** Plan steps the player ticked off, kept on this device only. */
@@ -74,11 +97,19 @@ function usePlanTicks(planKey?: string) {
   return { done, toggle };
 }
 
-export function SelfReportView({ report, progress, previousLabel, onEdit, sessionTitle, playFormat, planKey }: {
+export function SelfReportView({ report, progress, previousLabel, onEdit, sessionTitle, playFormat, planKey, ratings, injured = false, result, checklist }: {
   report: SelfReport; progress: SelfProgressRow[] | null; previousLabel?: string; onEdit: () => void;
   sessionTitle?: string | null; playFormat?: string | null;
   /** The session id, so ticked-off plan steps are remembered. */
   planKey?: string;
+  /** Every rating of this game, listed under "Your ratings". */
+  ratings?: SelfRatings;
+  /** Recovery mode is on, so the plan is a recovery plan. */
+  injured?: boolean;
+  /** Who won and the score, shown under the takeaway. */
+  result?: ReactNode;
+  /** The game checklist, while something in it is still to do. */
+  checklist?: ReactNode;
 }) {
   const ticks = usePlanTicks(planKey);
   const coach = useMemo(() => report.available ? {
@@ -86,118 +117,80 @@ export function SelfReportView({ report, progress, previousLabel, onEdit, sessio
     full: selfCoachScript({ report, progress, sessionTitle, playFormat, length: "full" }),
   } : null, [report, progress, sessionTitle, playFormat]);
   if (!report.available || report.overall == null) {
-    return <Card><p className="text-sm" style={{ color: WHITE_DIM }}>{report.introduction}</p>
-      <button type="button" onClick={onEdit} className="mt-3 text-sm font-bold underline" style={{ color: GREEN }}>Continue rating</button></Card>;
+    return <div className="space-y-7">{result}{checklist}<div><p className="text-base" style={{ color: WHITE_DIM }}>{report.introduction}</p>
+      <button type="button" onClick={onEdit} className="min-h-[44px] text-base font-bold underline" style={{ color: ACCENT_INK }}>Continue rating</button></div></div>;
   }
+  const rated = ratings ? SELF_SKILLS.filter((sk) => ratings[sk] != null) : [];
+  const moved = progress?.filter((row) => row.change !== "same") ?? [];
+  const doneCount = report.plan.filter((st) => ticks.done.includes(st.day)).length;
   return (
-    <div className="space-y-5">
-      {report.focus[0] && (
-        <section className="relative overflow-hidden rounded-[22px] p-5 pr-28" style={{ background: HERO, color: ON_HERO, borderTop: `4px solid ${ACTION}` }} aria-label="This week's drill">
-          <img src={mascot2xUrl} alt="" aria-hidden="true" className="pointer-events-none absolute bottom-2 right-3 h-28 w-auto" />
-          <p className="text-sm font-bold" style={{ color: ACTION }}>This week's drill</p>
-          <p className="mt-0.5 text-[1.5rem] font-extrabold leading-tight" style={{ fontFamily: DISPLAY_FONT }}>{report.focus[0].drill.name}</p>
-          <p className="mt-1 text-base leading-relaxed" style={{ color: "#c6d3ca" }}><b style={{ color: ON_HERO }}>Pickle says:</b> {report.strengths[0]
-            ? `your ${report.strengths[0].title.toLowerCase()} is solid. Let's get your ${report.focus[0].label.toLowerCase()} up this week.`
-            : `let's get your ${report.focus[0].label.toLowerCase()} up this week.`}</p>
-          <ul className="mt-2 flex flex-wrap gap-1.5 text-xs font-bold">
-            <li className="inline-flex items-center gap-1 rounded-full px-2.5 py-1" style={{ background: "rgba(255,255,255,.1)" }}><Clock size={13} aria-hidden="true" />15 min · 3× this week</li>
-          </ul>
-          {coach && <div className="relative mt-3"><CoachLauncher shortScript={coach.short} fullScript={coach.full} /></div>}
-        </section>
-      )}
-      {report.peerNote && <p role="note" className="flex items-start gap-2.5 rounded-[14px] px-3 py-2.5 text-[13px] leading-snug"
+    <div className="space-y-7">
+      <div className="space-y-4">
+        <Statement>{reportHeadline(report, injured)}</Statement>
+        {result}
+      </div>
+      {checklist}
+      {report.peerNote && <p role="note" className="flex items-start gap-2.5 rounded-[14px] px-3 py-2.5 text-[15px] leading-snug"
         style={{ background: ACTION_SOFT, color: INK }}>
         <img src={mascotUrl} alt="" aria-hidden="true" className="h-10 w-7 shrink-0 object-contain" />
         <span><b style={{ color: ACCENT_INK }}>Pickle:</b> {report.peerNote}</span></p>}
-      <div className="grid grid-cols-2 gap-3">
-        <RingTile label="Self rating" value={report.overall.toFixed(1)} fraction={(report.overall - 1) / 4} />
-        <RingTile label="Level" value={report.level ?? "–"} fraction={(report.overall - 1) / 4} />
-      </div>
-      <p className="text-sm" style={{ color: WHITE_DIM }}>{report.focus.length === 1 ? "1 thing" : `${report.focus.length} things`} to practice before your next game.</p>
 
-      <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start lg:gap-6 lg:space-y-0">
-      <div className="space-y-5">
-      {report.focus.length > 0 && <section className="space-y-3">
-        <SectionTitle>Focus next</SectionTitle>
-        {report.focus.map((item, i) => <FocusCard key={item.skill} index={i} item={item} />)}
-      </section>}
+      <div className="space-y-7 lg:grid lg:grid-cols-2 lg:items-start lg:gap-12 lg:space-y-0">
+        {(report.plan.length > 0 || coach) && <section aria-label="Your plan">
+          {report.plan.length > 0 && <>
+            <FlatTitle note={`${doneCount} of ${report.plan.length} done`}>{injured ? "While you recover" : "Do this next week"}</FlatTitle>
+            <div className="sr-only"><ChecklistBar bare label="Plan steps done" done={doneCount} total={report.plan.length} /></div>
+            <ol>
+              {report.plan.map((step) => {
+                const on = ticks.done.includes(step.day);
+                // First sentence in the row, the rest under "How" (no lookbehind: older iPhones lack it).
+                const split = /^(.+?\.)\s+([\s\S]+)$/.exec(step.detail);
+                return <PlanStep key={step.day} title={step.title} detail={split ? split[1] : step.detail} how={split?.[2]} on={on} onToggle={() => ticks.toggle(step.day)} />;
+              })}
+            </ol>
+          </>}
+          {coach && <div className="mt-3"><CoachLauncher shortScript={coach.short} fullScript={coach.full} wide /></div>}
+        </section>}
 
-      {report.strengths.length > 0 && <section className="space-y-2">
-        <SectionTitle>What's working</SectionTitle>
-        <div className="flex flex-wrap gap-2">
-          {report.strengths.map((s) => <span key={s.skill} className="inline-flex items-center gap-1.5 rounded-[10px] px-3 py-2 text-sm font-semibold"
-            style={{ background: WHITE, border: `1px solid ${BORDER}`, color: INK }} title={s.observation}>
-            {s.title} · {s.rating}/5</span>)}
+        <div className="space-y-7">
+          {progress && progress.length > 0 && <section aria-label="What moved">
+            <FlatTitle>What moved</FlatTitle>
+            <ul>
+              {moved.map((row) => <li key={row.skill} className={flatRow} style={flatLine}>
+                <span className="text-base font-bold" style={{ color: INK }}>{row.label}</span>
+                <span className="shrink-0 text-[30px] leading-none" style={{ ...numStyle, color: row.change === "better" ? ACCENT_INK : ORANGE }}>
+                  <span className="sr-only">{row.change === "better" ? "Up from " : "Down from "}</span>{row.before} → {row.after}</span>
+              </li>)}
+              {moved.length === 0 && <li className={flatRow} style={{ ...flatLine, color: WHITE_DIM }}>No change in your ratings.</li>}
+            </ul>
+            {previousLabel && <p className="text-sm" style={{ color: WHITE_SUB }}>Compared with {previousLabel}</p>}
+          </section>}
+
+          <div>
+          {report.focus.length > 0 && <section aria-label="Your focus">
+            <FlatTitle>{report.focus.length === 1 ? "1 thing to work on" : `${report.focus.length} things to work on`}</FlatTitle>
+            <ul>{report.focus.map((item, i) => <FocusRow key={item.skill} index={i} item={item} />)}</ul>
+          </section>}
+
+          <section aria-label="Your ratings">
+            <details className="group border-y" style={flatLine}>
+              <summary className="flex min-h-[60px] cursor-pointer list-none items-center justify-between gap-3 py-2.5 [&::-webkit-details-marker]:hidden">
+                <span><b className="block text-base" style={{ color: INK }}>{rated.length ? `All ${rated.length} ratings` : "Your ratings"}</b>
+                  <span className="block text-[15px]" style={{ color: WHITE_DIM }}>Average {report.overall.toFixed(1)}{report.level ? `. ${report.level}` : ""}</span></span>
+                <ChevronDown size={20} aria-hidden="true" className="shrink-0 transition-transform duration-200 ease-out group-open:rotate-180" style={{ color: WHITE_SUB }} />
+              </summary>
+              {rated.length > 0 && <ul className="pb-1">
+                {rated.map((sk) => <li key={sk} className="flex min-h-[40px] items-center justify-between gap-3 text-[15px]" style={{ color: INK }}>
+                  <span>{skillInfo(sk, playFormat).label}{report.strengths.some((x) => x.skill === sk) && <span style={{ color: ACCENT_INK }}> · working well</span>}</span>
+                  <span className="text-2xl leading-none" style={numStyle}>{ratings![sk]}</span></li>)}
+              </ul>}
+              <p className="text-sm" style={{ color: WHITE_SUB }}>From your own ratings, not measured.</p>
+              <button type="button" onClick={onEdit} className={`min-h-[48px] text-base font-bold underline ${pressable}`} style={{ color: ACCENT_INK }}>Edit my ratings</button>
+            </details>
+          </section>
+          </div>
         </div>
-      </section>}
-
       </div>
-      <div className="space-y-5">
-      {report.plan.length > 0 && <section className="space-y-3">
-        <div className="space-y-1.5"><SectionTitle>Your next week</SectionTitle>
-          <ChecklistBar bare label="Plan steps done" done={report.plan.filter((st) => ticks.done.includes(st.day)).length} total={report.plan.length} /></div>
-        <Card className="!py-2">
-          <ol>
-            {report.plan.map((step) => {
-              const on = ticks.done.includes(step.day);
-              // First sentence on the card, the rest under "How" (no lookbehind: older iPhones lack it).
-              const split = /^(.+?\.)\s+([\s\S]+)$/.exec(step.detail);
-              const first = split ? split[1] : step.detail;
-              const rest = split ? [split[2]] : [];
-              return <li key={step.day} className="border-t first:border-t-0" style={{ borderColor: BORDER }}>
-                <button type="button" role="checkbox" aria-checked={on} onClick={() => ticks.toggle(step.day)}
-                  className="flex min-h-[56px] w-full items-start gap-3 pt-2.5 text-left">
-                  <span aria-hidden="true" className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-[9px] transition-colors"
-                    style={on ? { background: CHECK, color: ON_CHECK } : { border: `2px solid ${BORDER}` }}>{on && <Check size={16} strokeWidth={3} />}</span>
-                  <span className="min-w-0">
-                    <span className="block text-xs font-bold" style={{ color: WHITE_SUB }}>{step.day}</span>
-                    <span className="block text-sm font-bold" style={{ color: INK, textDecoration: on ? "line-through" : undefined }}>{step.title}</span>
-                    <span className="block text-sm" style={{ color: WHITE_DIM }}>{first}</span>
-                  </span>
-                </button>
-                {rest.length > 0 ? <details className="pb-2.5 pl-10 text-sm">
-                  <summary className="min-h-[32px] cursor-pointer font-semibold" style={{ color: ACCENT_INK }}>How</summary>
-                  <p style={{ color: WHITE_DIM }}>{rest.join(" ")}</p>
-                </details> : <div className="pb-2.5" />}
-              </li>;
-            })}
-          </ol>
-        </Card>
-        <a href="#/new?mode=video" className={`flex min-h-[64px] items-center gap-3 rounded-[18px] p-3.5 ${pressable}`} style={cardStyle}>
-          <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-full" style={{ background: ACTION_SOFT, color: ACCENT_INK }}><Video size={20} /></span>
-          <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold" style={{ color: INK }}>Film your next game</span>
-            <span className="block text-sm" style={{ color: WHITE_DIM }}>See where you stood on the court map.</span></span>
-          <ChevronRight size={18} aria-hidden="true" style={{ color: WHITE_SUB }} />
-        </a>
-      </section>}
-
-      {progress && progress.length > 0 && <section className="space-y-3">
-        <SectionTitle>Since last time</SectionTitle>
-        <Card>
-          {previousLabel && <p className="mb-2 text-xs" style={{ color: WHITE_SUB }}>Compared with {previousLabel}</p>}
-          {!progress.some((row) => row.change !== "same") && <p className="text-sm" style={{ color: WHITE_DIM }}>No change in your ratings.</p>}
-          <ul className="divide-y" style={{ borderColor: BORDER }}>
-            {progress.filter((row) => row.change !== "same").map((row) => {
-              const Icon = row.change === "better" ? TrendingUp : row.change === "worse" ? TrendingDown : Minus;
-              const color = row.change === "better" ? GREEN : row.change === "worse" ? ORANGE : WHITE_SUB;
-              return <li key={row.skill} className="flex items-center justify-between gap-3 py-2 text-sm">
-                <span style={{ color: INK }}>{row.label}</span>
-                <span className="inline-flex items-center gap-2 font-semibold" style={{ color }}>
-                  {row.before} → {row.after}<Icon size={16} aria-label={row.change} />
-                </span>
-              </li>;
-            })}
-          </ul>
-        </Card>
-      </section>}
-
-      </div>
-      </div>
-
-      <p className="text-xs" style={{ color: WHITE_SUB }}>From your own ratings, not measured.</p>
-      <button type="button" onClick={onEdit} className="w-full rounded-[14px] py-3 text-sm font-bold lg:w-auto lg:px-8" style={{ border: `1px solid ${BORDER}`, background: WHITE, color: INK }}>
-        Edit my ratings
-      </button>
     </div>
   );
 }

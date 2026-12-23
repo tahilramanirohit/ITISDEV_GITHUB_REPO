@@ -281,7 +281,7 @@ export function ResultView({ result, videoUrl, previous, session, onSelectTrack,
               {/* A pickleball for the knob on a dark green track (team request, 22 Nov). */}
               <span aria-hidden="true" className="relative inline-block h-6 w-11 rounded-full transition-colors motion-reduce:transition-none"
                 style={{ background: courtView ? "#1f5a34" : "color-mix(in srgb, var(--pp-ink) 22%, transparent)", boxShadow: "inset 0 0 0 1px rgba(0,0,0,.25)" }}>
-                <svg viewBox="0 0 20 20" width="20" height="20" className="absolute top-0.5 transition-[left] duration-200 motion-reduce:transition-none" style={{ left: courtView ? 22 : 2 }}>
+                <svg viewBox="0 0 20 20" width="20" height="20" className="absolute top-0.5 left-0.5 transition-transform duration-200 ease-out" style={{ transform: courtView ? "translateX(20px)" : "none" }}>
                   <circle cx="10" cy="10" r="9.2" fill="#f6d33c" stroke="#c9a400" strokeWidth="1.2" />
                   {[[10, 4.6], [5.6, 7.4], [14.4, 7.4], [6.4, 12.8], [13.6, 12.8], [10, 10], [10, 15.6]].map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.1" fill="#c9a400" />)}
                 </svg></span>
@@ -337,7 +337,7 @@ export function ResultView({ result, videoUrl, previous, session, onSelectTrack,
         <div role="tablist" aria-label="Report sections" className="flex gap-4 overflow-x-auto border-b" style={{ borderColor: BORDER }}>
           {tabs.map(([key, label]) => <button key={key} type="button" role="tab" id={`report-tab-${key}`} aria-selected={activeTab === key}
             aria-controls={`report-panel-${key}`} onClick={() => setTab(key)}
-            className="-mb-px min-h-[44px] shrink-0 border-b-[3px] py-2 text-sm font-semibold"
+            className="-mb-px min-h-[44px] shrink-0 border-b-[3px] py-2 text-sm font-semibold transition-colors"
             style={activeTab === key ? { color: INK, borderColor: PICKLE } : { color: WHITE_DIM, borderColor: "transparent" }}>{label}</button>)}
         </div>
         <div role="tabpanel" id={`report-panel-${activeTab}`} aria-labelledby={`report-tab-${activeTab}`} className="mt-3 outline-none">

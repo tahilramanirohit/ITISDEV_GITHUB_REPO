@@ -7,7 +7,7 @@ import {
 import { SKILL_INFO } from "../../lib/coaching/selfAssessment";
 import { courtTestErrorText, listCourtTests, saveCourtTests } from "../../lib/api/courtTests";
 import { isoDate } from "../../lib/api/buddy";
-import { ACCENT_INK, ACTION, ACTION_EDGE, CHECK, INK, INK_2, INK_3, LINE, LINE_STRONG, ON_ACTION, ON_CHECK, PAGE_BG } from "../theme";
+import { ACCENT_INK, ACTION, ACTION_EDGE, CHECK_FILL, INK, INK_2, INK_3, LINE, LINE_STRONG, ON_ACTION, ON_CHECK, PAGE_BG } from "../theme";
 import { Notice, cardStyle, numStyle, pressable } from "../shell/primitives";
 import { HoldCounter } from "../selfAssessment/HoldRater";
 
@@ -129,7 +129,7 @@ export function CourtTests({ sb, onSaved, onSkip, aboveTabBar = false }: {
             <button type="button" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : test.key)}
               className={`flex min-h-[60px] w-full items-center gap-3 px-4 py-3 text-left ${pressable}`}>
               <span aria-hidden="true" className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm font-black"
-                style={isDone ? { background: CHECK, color: ON_CHECK } : { border: `2px solid ${LINE}`, color: INK_3 }}>
+                style={isDone ? { background: CHECK_FILL, color: ON_CHECK } : { border: `2px solid ${LINE}`, color: INK_3 }}>
                 {isDone ? <Check size={15} strokeWidth={3} /> : COURT_TESTS.indexOf(test) + 1}</span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[15px] font-extrabold" style={{ color: INK }}>{test.label}</span>

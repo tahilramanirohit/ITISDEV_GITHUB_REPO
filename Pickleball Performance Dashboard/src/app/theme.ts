@@ -38,6 +38,8 @@ export const ON_HERO = v("on-hero");
 
 // Pickle green (partner, success checks) and the cream coach bubble.
 export const CHECK    = v("green");
+/** Green behind text. Darker in light mode so white text on it stays readable. */
+export const CHECK_FILL = v("green-fill");
 export const ON_CHECK = v("on-green");
 export const CREAM    = v("cream");
 export const ON_CREAM = v("on-cream");

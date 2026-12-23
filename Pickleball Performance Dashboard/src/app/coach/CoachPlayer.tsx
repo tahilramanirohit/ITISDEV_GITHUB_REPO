@@ -4,7 +4,7 @@ import { Pause, Play, SkipBack, SkipForward, X } from "lucide-react";
 import talkingMascotUrl from "../../assets/pickle-mascot@2x.webp";
 import { CoachSpeech, flattenScript, unlockSpeech, type TimingMode } from "../../lib/coaching/coachSpeech";
 import { formatSeconds, scriptSeconds, type CoachScript } from "../../lib/coaching/coachScript";
-import { INK, LINE_STRONG, ON_STRONG, PICKLE, STRONG } from "../theme";
+import { ACTION, INK, LINE_STRONG, ON_ACTION, ON_HERO, ON_STRONG, PICKLE, STRONG } from "../theme";
 import { pressable } from "../shell/primitives";
 
 // The player sheet is always a dark court surface, in light and dark mode alike.
@@ -313,8 +313,9 @@ export function CoachPlayer({ script, isShort, onFull, onClose }: {
  * Opt-in buttons for the audio coach. The written plan on the page is unchanged; nothing plays until tapped.
  * `tone` matches the surface the buttons sit on.
  */
-export function CoachLauncher({ shortScript, fullScript, compact = false, label }: {
-  shortScript: CoachScript; fullScript?: CoachScript; tone?: "yellow" | "light"; compact?: boolean; label?: string;
+export function CoachLauncher({ shortScript, fullScript, compact = false, wide = false, tone = "light", label }: {
+  shortScript: CoachScript; fullScript?: CoachScript; tone?: "dark" | "light"; compact?: boolean; label?: string;
+  /** Full-width yellow button, for the main action of a page. */ wide?: boolean;
 }) {
   const [open, setOpen] = useState<"short" | "full" | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -327,13 +328,13 @@ export function CoachLauncher({ shortScript, fullScript, compact = false, label 
   return (
     <div className="flex flex-wrap gap-2">
       <button ref={opener} type="button" onClick={() => start("short")}
-        className={`inline-flex items-center gap-2 rounded-[12px] font-bold ${pressable} ${compact ? "min-h-[44px] px-4 text-sm" : "min-h-[48px] px-5 text-[0.95rem]"}`}
-        style={{ background: STRONG, color: ON_STRONG, border: `1px solid ${STRONG}` }}>
+        className={`inline-flex items-center gap-2 font-bold ${pressable} ${wide ? "min-h-[52px] w-full justify-center rounded-full px-5 text-base" : `rounded-[12px] ${compact ? "min-h-[44px] px-4 text-sm" : "min-h-[48px] px-5 text-[0.95rem]"}`}`}
+        style={tone === "dark" || wide ? { background: ACTION, color: ON_ACTION, border: `1px solid ${ACTION}` } : { background: STRONG, color: ON_STRONG, border: `1px solid ${STRONG}` }}>
         <Play size={compact ? 14 : 16} fill="currentColor" aria-hidden="true" />
         {label ?? (compact ? "Hear this week's plan" : "Play coaching")} · {shortLen}
       </button>
-      {hasFull && !compact && <button type="button" onClick={() => start("full")} className={`min-h-[48px] rounded-[12px] px-4 text-[0.95rem] font-bold ${pressable}`}
-        style={{ border: `1px solid ${LINE_STRONG}`, color: INK, background: "transparent" }}>
+      {hasFull && !compact && <button type="button" onClick={() => start("full")} className={`min-h-[48px] px-4 text-[0.95rem] font-bold ${wide ? "w-full rounded-full" : "rounded-[12px]"} ${pressable}`}
+        style={wide ? { color: INK, background: "transparent" } : tone === "dark" ? { border: "1px solid rgba(255,255,255,0.45)", color: ON_HERO, background: "transparent" } : { border: `1px solid ${LINE_STRONG}`, color: INK, background: "transparent" }}>
         Hear full plan · {fullLen}
       </button>}
       {open && <CoachPlayer key={open} script={open === "short" ? shortScript : fullScript!} isShort={open === "short"}

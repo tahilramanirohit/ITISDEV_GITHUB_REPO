@@ -6,6 +6,7 @@ import {
   CHECK, ACCENT, ACCENT_INK, ACCENT_SOFT, ACTION, ACTION_EDGE, CREAM, DANGER, DISPLAY_FONT, HERO, INK, INK_2, INK_3, LINE, LINE_STRONG, NUM_FONT, ON_ACTION, ON_CREAM, ON_HERO,
   ON_STRONG, STRONG, SURFACE, SURFACE_2, VIOLET, WARN, alpha,
 } from "../theme";
+import { PillTrack } from "./PillTrack";
 
 export { mascotUrl, mascot2xUrl };
 
@@ -13,7 +14,7 @@ export { mascotUrl, mascot2xUrl };
 // Cards separate by a hairline border, never by a soft shadow.
 
 /** Shared interaction states: every button shrinks a little when pressed (not with reduced motion). */
-export const pressable = "transition-[filter,transform,background-color,color] duration-150 ease-out hover:brightness-[0.97] active:scale-[0.97] active:brightness-[0.94] motion-reduce:transition-none motion-reduce:active:scale-100 disabled:opacity-50 disabled:pointer-events-none";
+export const pressable = "pressable transition-[filter,scale,background-color,color] duration-200 ease-out active:duration-100 hover:brightness-[0.97] active:scale-[0.97] active:brightness-[0.94] motion-reduce:transition-none motion-reduce:active:scale-100 disabled:opacity-50 disabled:pointer-events-none";
 
 /** Scoreboard numerals (Barlow Condensed) for scores, stats and counts. */
 export const numStyle = { fontFamily: NUM_FONT, fontWeight: 800, fontVariantNumeric: "tabular-nums" } as const;
@@ -150,20 +151,21 @@ export function SegmentedTabs<T extends string>({ tabs, value, onChange, label, 
     document.getElementById(`${idBase}-tab-${tabs[next].value}`)?.focus();
   }
   return (
-    <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto rounded-full p-1" style={{ background: HERO, scrollbarWidth: "none" }}>
+    <PillTrack role="tablist" aria-label={label} activeIndex={tabs.findIndex((t) => t.value === value)}
+      className="flex gap-1 overflow-x-auto rounded-full p-1" style={{ background: HERO, scrollbarWidth: "none" }}>
       {tabs.map((tab, index) => {
         const active = tab.value === value;
         return (
           <button key={tab.value} type="button" role="tab" id={`${idBase}-tab-${tab.value}`} aria-controls={`${idBase}-panel-${tab.value}`}
             aria-selected={active} tabIndex={active ? 0 : -1} onClick={() => onChange(tab.value)} onKeyDown={(e) => onKeyDown(e, index)}
-            className={`min-h-[44px] flex-1 shrink-0 whitespace-nowrap rounded-full px-2.5 py-2 text-sm font-bold sm:px-3 ${pressable}`}
-            style={active ? { background: ACTION, color: ON_ACTION } : { color: "#c6d3ca", background: "transparent" }}>
+            className={`min-h-[44px] flex-1 shrink-0 whitespace-nowrap rounded-full px-2.5 py-2 text-sm font-bold sm:px-3 ${active ? "pill-on" : ""} ${pressable}`}
+            style={active ? undefined : { color: "#c6d3ca" }}>
             {tab.label}
             {tab.badge && <span className="ml-1.5 hidden text-xs font-semibold sm:inline" style={{ color: active ? ON_ACTION : INK_3, opacity: active ? 0.75 : 1 }}>{tab.badge}</span>}
           </button>
         );
       })}
-    </div>
+    </PillTrack>
   );
 }
 
@@ -220,7 +222,7 @@ export function HeroProgress({ value, label }: { value: number; label: string })
   return (
     <div className="h-1.5 overflow-hidden rounded-full" style={{ background: SURFACE_2 }} role="progressbar"
       aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value * 100)}>
-      <div className="h-full rounded-full" style={{ width: `${Math.round(value * 100)}%`, background: ACCENT }} />
+      <div className="h-full rounded-full transition-transform duration-300 ease-out" style={{ transform: `translateX(${Math.round(value * 100) - 100}%)`, background: ACCENT }} />
     </div>
   );
 }
@@ -333,7 +335,7 @@ export function PasswordInput({ className = "", style, ...rest }: Omit<InputHTML
       <input {...rest} type={shown ? "text" : "password"} autoCapitalize="none" autoCorrect="off" spellCheck={false}
         className={`w-full pr-14 ${className}`} style={{ ...fieldStyle, ...style }} />
       <button type="button" onClick={() => setShown((v) => !v)} aria-label={shown ? "Hide password" : "Show password"} aria-pressed={shown}
-        className="absolute inset-y-0 right-1 my-auto flex h-11 w-11 items-center justify-center rounded-full" style={{ color: INK_2 }}>
+        className={`absolute inset-y-0 right-1 my-auto flex h-11 w-11 items-center justify-center rounded-full ${pressable}`} style={{ color: INK_2 }}>
         {/* The eye shows the current state: open = the password is visible, closed (crossed out) = hidden. */}
         {shown ? <Eye size={20} aria-hidden="true" /> : <EyeOff size={20} aria-hidden="true" />}
       </button>
@@ -353,8 +355,8 @@ export function PreferenceSwitch({ label, detail, checked, onChange, disabled = 
     <div className="min-w-0"><p className="text-base font-bold" style={{ color: INK }}>{label}</p><p className="mt-1 text-sm leading-snug" style={{ color: INK_2 }}>{detail}</p></div>
     <button type="button" role="switch" aria-label={label} aria-checked={checked} disabled={disabled} onClick={onChange}
       style={{ opacity: 1 }} className={`flex min-h-[44px] min-w-[52px] shrink-0 items-center justify-center rounded-full ${pressable}`}>
-      <span className="flex h-7 w-12 items-center rounded-full p-1" style={{ background: checked ? "var(--pp-green)" : SURFACE_2 }}>
-        <span className="h-5 w-5 rounded-full" style={{ background: "var(--pp-switch-thumb)", marginLeft: checked ? "auto" : 0 }} />
+      <span className="flex h-7 w-12 items-center rounded-full p-1 transition-colors duration-200" style={{ background: checked ? "var(--pp-green)" : SURFACE_2 }}>
+        <span className="h-5 w-5 rounded-full transition-transform duration-200 ease-out" style={{ background: "var(--pp-switch-thumb)", transform: checked ? "translateX(1.25rem)" : "none" }} />
       </span>
     </button>
   </div>;

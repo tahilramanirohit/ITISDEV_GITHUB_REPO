@@ -13,7 +13,7 @@ import { InstallTip } from "../shell/InstallTip";
 import { RecoveryCard, useInjury } from "../recovery/RecoveryCard";
 import { RecoveryEntry } from "../recovery/RecoverySwitch";
 import {
-  ACCENT_INK, ACTION, ACTION_SOFT, alpha, CHECK, HERO, INK, INK_2, INK_3, LINE, LINE_STRONG, ON_ACTION, ON_CHECK, ON_HERO,
+  ACCENT_INK, ACTION, ACTION_SOFT, alpha, CHECK_FILL, HERO, INK, INK_2, INK_3, LINE, LINE_STRONG, ON_ACTION, ON_CHECK, ON_HERO,
   SURFACE,
 } from "../theme";
 import { Notice, PageHero, PickleSays, cardStyle, mascotUrl, numStyle, pressable } from "../shell/primitives";
@@ -52,7 +52,7 @@ function GetStarted({ steps }: { steps: { title: string; detail: string; done: b
     <ol className="space-y-2.5">{steps.map((s, i) => {
       const now = i === current;
       return <li key={s.title}><a href={s.done ? undefined : s.href} aria-current={now ? "step" : undefined} className={`grid min-h-[72px] grid-cols-[44px_1fr] items-center gap-3 ${pressable}`}>
-        <span className="grid h-11 w-11 place-items-center rounded-full text-xl" style={{ ...numStyle, ...(s.done ? { background: CHECK, color: ON_CHECK } : now ? { background: ACTION, color: ON_ACTION, boxShadow: `0 0 0 5px ${alpha(ACTION, 15)}` } : { color: ACCENT_INK, border: `2px solid ${LINE_STRONG}` }) }}>{s.done ? <Check size={22} strokeWidth={3} /> : i + 1}</span>
+        <span className="grid h-11 w-11 place-items-center rounded-full text-xl" style={{ ...numStyle, ...(s.done ? { background: CHECK_FILL, color: ON_CHECK } : now ? { background: ACTION, color: ON_ACTION, boxShadow: `0 0 0 5px ${alpha(ACTION, 15)}` } : { color: ACCENT_INK, border: `2px solid ${LINE_STRONG}` }) }}>{s.done ? <Check size={22} strokeWidth={3} /> : i + 1}</span>
         <span className="flex min-h-[72px] flex-col justify-center rounded-[20px] px-4 py-3" style={{ ...cardStyle, border: `${now ? 2 : 1}px solid ${now ? ACTION : LINE}` }}><b className="text-base">{s.title}</b><span className="mt-0.5 text-sm" style={{ color: INK_2 }}>{s.done ? "Done" : s.detail}</span></span>
       </a></li>;
     })}</ol>
@@ -147,11 +147,11 @@ export default function HomePage({ sb, userId }: { sb: SupabaseClient; userId: s
       <div className="space-y-4">
         {sessions.length > 0 && <section aria-label="This week" className="grid grid-cols-2 gap-3">
           <div className="rounded-[22px] p-4" style={{ background: "color-mix(in srgb, var(--pp-green) 16%, var(--pp-surface))", border: "1px solid color-mix(in srgb, var(--pp-green) 30%, var(--pp-line))", color: INK }}>
-            <h2 className="text-sm font-bold" style={{ color: CHECK }}>Games this week</h2>
+            <h2 className="text-sm font-bold" style={{ color: ACCENT_INK }}>Games this week</h2>
             <div role="img" aria-label={`${thisWeek} of ${WEEKLY_TARGET} games played`} className="mt-3 flex flex-wrap gap-1.5">{Array.from({ length: WEEKLY_TARGET }, (_, i) => <Ball key={i} filled={i < thisWeek} />)}</div>
             <p className="mt-2 text-sm" style={{ color: INK_2 }}>{weekHint}</p>
           </div>
-          <div className="rounded-[22px] p-4" style={{ background: CHECK, color: ON_CHECK }}><h2 className="flex items-center gap-1.5 text-sm font-bold"><Flame size={16} aria-hidden="true" />Week streak</h2><p className="mt-2 text-[46px] leading-none" style={numStyle}>{streak}</p><p className="mt-1 text-sm">{streak === 1 ? "week" : "weeks"} in a row</p></div>
+          <div className="rounded-[22px] p-4" style={{ background: CHECK_FILL, color: ON_CHECK }}><h2 className="flex items-center gap-1.5 text-sm font-bold"><Flame size={16} aria-hidden="true" />Week streak</h2><p className="mt-2 text-[46px] leading-none" style={numStyle}>{streak}</p><p className="mt-1 text-sm">{streak === 1 ? "week" : "weeks"} in a row</p></div>
         </section>}
         {items === null ? <p className="text-base" style={{ color: INK_3 }}>Loading your games…</p> : last && <LastGameCard sb={sb} item={last} players={players.get(last.session.id) ?? []} you={name || "You"} rating={overallFor(last, byId.get(last.session.id))} />}
       </div>
@@ -170,8 +170,8 @@ export default function HomePage({ sb, userId }: { sb: SupabaseClient; userId: s
     </div>
           {earlier.length > 0 && <section aria-label="Earlier games">
             <div className="flex items-baseline justify-between pb-2">
-              <h2 className="text-[13px] font-extrabold uppercase tracking-[0.08em]" style={{ color: CHECK }}>Earlier</h2>
-              <a href="#/sessions" className="inline-flex min-h-[44px] items-center text-sm font-bold" style={{ color: CHECK }}>All {sessions.length}</a>
+              <h2 className="text-[13px] font-extrabold uppercase tracking-[0.08em]" style={{ color: ACCENT_INK }}>Earlier</h2>
+              <a href="#/sessions" className="-mr-2 inline-flex min-h-[44px] min-w-[44px] items-center justify-center px-2 text-sm font-bold" style={{ color: ACCENT_INK }}>All {sessions.length}</a>
             </div>
             <ul className="overflow-hidden rounded-[20px] px-3.5" style={{ ...cardStyle, boxShadow: `inset 5px 0 0 ${ACTION}` }}>
               {earlier.map((item) => {

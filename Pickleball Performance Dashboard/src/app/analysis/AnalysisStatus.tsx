@@ -26,7 +26,7 @@ export function ProgressBar({ fraction, label }: { fraction: number | null; labe
       aria-valuenow={fraction === null ? undefined : Math.round(fraction * 100)}>
       {fraction === null
         ? <div className="h-full w-1/3 rounded-full animate-pulse" style={{ background: BLUE_SKY }} />
-        : <div className="h-full rounded-full transition-all duration-700" style={{ width: `${Math.round(fraction * 100)}%`, background: BLUE_SKY }} />}
+        : <div className="h-full rounded-full transition-transform duration-500 ease-out" style={{ transform: `translateX(${Math.round(fraction * 100) - 100}%)`, background: BLUE_SKY }} />}
     </div>
   );
 }

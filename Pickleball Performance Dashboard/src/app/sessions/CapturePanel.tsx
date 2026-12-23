@@ -162,10 +162,7 @@ export function CapturePanel({ sb, session, onSessionUpdated, step: requestedSte
 
   return <section aria-label="Pre-game and post-game journal">
     <Card className="!p-4">
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-xl font-extrabold tracking-tight" style={{ color: INK }}>Journal</h2>
-        <span className="text-xs font-bold" style={{ color: WHITE_SUB }}>Private · every question optional</span>
-      </div>
+      <p className="text-sm font-semibold" style={{ color: WHITE_SUB }}>Private. Every question is optional.</p>
       <nav aria-label="Questionnaire progress" className="mt-2 flex gap-5 overflow-x-auto border-b" style={{ borderColor: BORDER }}>
         {stepNames.map((name, index) => <button key={name} type="button" aria-current={step === index ? "step" : undefined}
           onClick={() => { setError(""); setSavedMessage(""); setStep(index); }}

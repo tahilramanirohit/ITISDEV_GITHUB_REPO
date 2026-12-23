@@ -47,12 +47,16 @@ function teams({ item, players, you }: Props) {
 /** The two-row broadcast scoreboard: team names, points, the winner's points in yellow. */
 function ScoreRows(props: Props) {
   const { score, us, them, won } = teams(props);
-  const row = (name: string, points: number | undefined, lead: boolean) => (
+  const { session } = props.item;
+  // No score typed in and nobody named: the game and its result, not two empty rows.
+  const noTeams = !score && !props.players.some((p) => p.role === "partner" || p.role === "opponent");
+  const row = (name: string, points: number | string | undefined, lead: boolean) => (
     <span className="flex w-max overflow-hidden rounded-[8px] text-[15px] leading-none" style={{ ...numStyle, fontWeight: 700 }}>
       <span className="px-2 py-1.5" style={{ background: HERO, color: lead ? ON_HERO : "#c6d3ca" }}>{name}</span>
       {points != null && <span className="px-2.5 py-1.5" style={lead ? { background: ACTION, color: ON_ACTION } : { background: SURFACE, color: INK }}>{points}</span>}
     </span>
   );
+  if (noTeams) return row(session.title.toUpperCase(), session.match_result ? (won ? "WON" : "LOST") : undefined, won === true);
   return <span className="flex flex-col gap-1.5">{row(us, score?.[0], won !== false)}{row(them, score?.[1], won === false)}</span>;
 }
 
@@ -164,7 +168,7 @@ export function LastGameCard({ sb, ...props }: Props & { sb: SupabaseClient }) {
               The video file was removed after its storage period. Your results are still in the full review.</a>}
         {review && review.moments.length > 0 && <>
           <p className="text-sm font-bold" style={{ color: "#c6d3ca" }}>Jump to a moment</p>
-          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5">
+          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5" style={{ scrollbarWidth: "none" }}>
             {review.moments.map((m) => (
               <a key={`${m.time}-${m.label}`} href={videoHref(m.time)} className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-semibold ${pressable}`}
                 style={{ background: SURFACE, border: `1px solid ${LINE}`, color: INK }}>

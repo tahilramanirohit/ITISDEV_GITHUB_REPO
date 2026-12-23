@@ -40,7 +40,7 @@ export function Avatar({ name, id, size = 44 }: { name: string; id?: string | nu
   }, [sb, path]);
   return <span aria-hidden="true" className="grid shrink-0 place-items-center overflow-hidden rounded-full text-sm font-bold"
     style={{ width: size, height: size, background: GREEN_BG, color: INK }}>
-    {url ? <img src={url} alt="" className="h-full w-full object-cover" /> : initials(name)}</span>;
+    {url ? <img src={url} alt="" className="pp-photo rounded-full h-full w-full object-cover" /> : initials(name)}</span>;
 }
 
 /** A new free time: the same hours on the day after the previous one. */

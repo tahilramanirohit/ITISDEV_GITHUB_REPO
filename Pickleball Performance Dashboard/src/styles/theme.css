@@ -23,6 +23,7 @@
   --pp-hero: #16271e;
   --pp-on-hero: #f2f5f1;
   --pp-green: #2a9d50;
+  --pp-green-fill: #1f8040;
   --pp-on-green: #ffffff;
   --pp-cream: #f6efd9;
   --pp-on-cream: #121a15;
@@ -57,6 +58,7 @@
     --pp-hero: #0e1a13;
     --pp-on-hero: #f2f5f1;
     --pp-green: #3fbf63;
+    --pp-green-fill: #3fbf63;
     --pp-on-green: #0c1611;
     --pp-cream: #f6efd9;
     --pp-on-cream: #121a15;
@@ -91,6 +93,7 @@
   --pp-hero: #0e1a13;
   --pp-on-hero: #f2f5f1;
   --pp-green: #3fbf63;
+  --pp-green-fill: #3fbf63;
   --pp-on-green: #0c1611;
   --pp-cream: #f6efd9;
   --pp-on-cream: #121a15;
@@ -143,6 +146,13 @@
   --sidebar-accent-foreground: var(--pp-ink);
   --sidebar-border: var(--pp-line);
   --sidebar-ring: var(--pp-focus);
+}
+
+/* Motion: strong curves, so things react at once and settle softly. `ease-out` classes use these. */
+@theme {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @theme inline {

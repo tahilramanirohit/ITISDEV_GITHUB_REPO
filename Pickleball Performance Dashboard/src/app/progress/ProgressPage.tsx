@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ChevronRight } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { getProfile, type PlayerProfile } from "../../lib/api/profile";
 import { listJournalSummaries } from "../../lib/api/capture";
 import { SKILL_INFO, type ErrorLevel } from "../../lib/coaching/selfAssessment";
@@ -14,7 +14,7 @@ import { localDate } from "../../lib/coaching/sessionNames";
 import { deriveAnalysisState } from "../../lib/analysis/state";
 import { readPlanTicks } from "../selfAssessment/planTicks";
 import {
-  baselineSummary, buildPoints, gameResults, inMode, latestRating, MODE_LABELS, PROGRESS_MODES, skillRows, weeksCovered,
+  baselineSummary, buildPoints, gameResults, inMode, latestRating, MODE_LABELS, PROGRESS_MODES, skillRows,
   type ProgressMode,
 } from "../../lib/coaching/progressStats";
 import { CLEAR_GAP, insightHeadline, readinessInsights, type InsightLine, type JournalEntry } from "../../lib/coaching/readinessInsights";
@@ -23,10 +23,12 @@ import { latestPeerBySkill } from "../../lib/coaching/peerFeedback";
 import { lastTestedOn, type CourtTestRow } from "../../lib/coaching/baselineTests";
 import { listCourtTests } from "../../lib/api/courtTests";
 import {
-  ACCENT_INK, ACTION, ACTION_SOFT, BORDER, CHECK, CREAM, HERO, INK, INK_2, INK_3, ON_ACTION, ON_CHECK, ON_CREAM, ON_HERO,
+  ACCENT_INK, ACTION, ACTION_SOFT, BORDER, CHECK, CHECK_FILL, HERO, INK, INK_2, INK_3, ON_ACTION, ON_CHECK,
   SURFACE_2, WARN, WHITE_SUB,
 } from "../theme";
-import { Notice, PageHero, cardStyle, mascotUrl, numStyle, pressable } from "../shell/primitives";
+import { Notice, cardStyle, numStyle, pressable } from "../shell/primitives";
+import { FlatRow, FlatTitle, Statement, flatLine, flatRow } from "../shell/flat";
+import { PillTrack } from "../shell/PillTrack";
 import { ChecklistBar } from "../shell/ChecklistBar";
 import { useSessionsData } from "../sessions/sessionUi";
 import { sessionKind } from "../../lib/api/types";
@@ -51,24 +53,32 @@ const ERROR_STYLE: Record<ErrorLevel, { height: number; color: string; label: st
   few: { height: 14, color: CHECK, label: "Few" },
 };
 
-/** The average rating over recent sessions, with the baseline as a dashed line when there is one. */
-function Trend({ values, baseline }: { values: number[]; baseline: number | null }) {
-  const w = 300, h = 84;
-  if (values.length < 2) return <svg viewBox="0 0 300 84" className="block h-auto w-full" aria-hidden="true"><polyline points="6,74 80,62 150,50 220,34 294,18" fill="none" stroke="#5b7263" strokeWidth="3" strokeDasharray="6 6" strokeLinecap="round" /></svg>;
-  const all = baseline == null ? values : [...values, baseline];
-  const lo = Math.min(...all) - 0.2, hi = Math.max(...all) + 0.2;
-  const y = (v: number) => h - ((v - lo) / (hi - lo)) * h;
-  const pts = values.map((v, i) => [(i / (values.length - 1)) * w, y(v)] as const);
-  const lastPt = pts[pts.length - 1];
-  return <svg className="block h-auto w-full" viewBox={`-6 -6 ${w + 12} ${h + 22}`} role="img"
-    aria-label={`Average rating went from ${values[0].toFixed(1)} to ${values[values.length - 1].toFixed(1)}${baseline != null ? `, baseline ${baseline.toFixed(1)}` : ""}`}>
-    {baseline != null && <>
-      <line x1={0} x2={w} y1={y(baseline)} y2={y(baseline)} stroke="#c6d3ca" strokeOpacity={0.6} strokeWidth={1.5} strokeDasharray="5 5" />
-      <text x={w} y={Math.max(10, y(baseline) - 6)} textAnchor="end" fill="#c6d3ca" fontSize={11}>baseline {baseline.toFixed(1)}</text>
+/** The average rating by session: a labelled line, with where the player started as a dashed line. */
+function Trend({ points, start }: { points: { date: string; value: number }[]; start: number | null }) {
+  const w = 330, top = 34, base = 118;
+  const all = [...points.map((p) => p.value), ...(start == null ? [] : [start])];
+  // At least 0.8 of a point tall, so a tiny change never looks like a big jump.
+  const mid = (Math.min(...all) + Math.max(...all)) / 2, half = Math.max(0.4, (Math.max(...all) - Math.min(...all)) / 2);
+  const y = (v: number) => base - ((v - (mid - half)) / (half * 2)) * (base - top);
+  const x = (i: number) => 24 + (i / Math.max(1, points.length - 1)) * (w - 48);
+  const lastIndex = points.length - 1;
+  const labelled = (i: number) => points.length <= 5 || i === 0 || i === lastIndex;
+  const last = points[lastIndex];
+  const under = (v: number) => start != null && v < start;
+  return <svg className="block h-auto w-full max-w-xl" viewBox={`0 0 ${w} 166`} role="img"
+    aria-label={`Average rating by session: ${points.map((p) => `${shortDate(p.date)} ${p.value.toFixed(1)}`).join(", ")}${start != null ? `. Started at ${start.toFixed(1)}` : ""}`}>
+    {start != null && <>
+      <line x1={0} x2={w} y1={y(start)} y2={y(start)} stroke={INK_3} strokeOpacity={0.6} strokeWidth={1.5} strokeDasharray="4 5" />
+      <text x={w} y={under(last.value) ? y(start) - 8 : y(start) + 18} textAnchor="end" fill={INK_2} fontSize={13} fontWeight={500}>You started at {start.toFixed(1)}</text>
     </>}
-    <polygon points={`0,${h} ${pts.map((p) => p.join(",")).join(" ")} ${w},${h}`} fill={ACTION} fillOpacity={0.14} />
-    <polyline points={pts.map((p) => p.join(",")).join(" ")} fill="none" stroke={ACTION} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
-    <circle cx={lastPt[0]} cy={lastPt[1]} r={6} fill={ACTION} stroke={HERO} strokeWidth={2.5} />
+    <polyline points={points.map((p, i) => `${x(i)},${y(p.value)}`).join(" ")} fill="none" stroke={CHECK} strokeWidth={5} strokeLinejoin="round" strokeLinecap="round" />
+    {points.map((p, i) => <g key={i}>
+      <circle cx={x(i)} cy={y(p.value)} r={i === lastIndex ? 9 : 5.5} fill={CHECK} />
+      {labelled(i) && <>
+        <text x={x(i)} y={under(p.value) ? y(p.value) + (i === lastIndex ? 32 : 24) : y(p.value) - 15} textAnchor="middle" fill={INK} style={{ ...numStyle, fontSize: i === lastIndex ? 26 : 18 }}>{p.value.toFixed(1)}</text>
+        <text x={x(i)} y={162} textAnchor="middle" fill={INK_2} fontSize={13} fontWeight={500}>{shortDate(p.date)}</text>
+      </>}
+    </g>)}
   </svg>;
 }
 
@@ -83,19 +93,8 @@ function Ring({ percent }: { percent: number }) {
 }
 
 /** Detail screens behind the overview's rows (Progress v2, 22 Nov: short overview, details on tap). */
-const VIEWS = ["skills", "games", "jar", "habits", "rate"] as const;
+const VIEWS = ["goals", "skills", "games", "jar", "habits", "rate"] as const;
 type View = (typeof VIEWS)[number];
-
-/** A row on the overview that opens a detail screen. */
-function MoreRow({ view, title, detail }: { view: View; title: string; detail: string }) {
-  return <li className="border-t first:border-t-0" style={{ borderColor: BORDER }}>
-    <a href={`#/progress?view=${view}`} className={`flex min-h-[56px] items-center justify-between gap-3 py-2.5 ${pressable}`}>
-      <span className="min-w-0"><b className="block text-[15px]" style={{ color: INK }}>{title}</b>
-        <span className="block text-[13px]" style={{ color: INK_2 }}>{detail}</span></span>
-      <ChevronRight size={18} aria-hidden="true" style={{ color: INK_3 }} />
-    </a>
-  </li>;
-}
 
 /** One skill as five pickleball dots (Progress pick C): filled up to now, a ring on where you started. */
 function SkillDots({ label, base, now, peer }: { label: string; base: number; now: number; peer?: number }) {
@@ -189,8 +188,7 @@ export default function ProgressPage({ sb, userId }: { sb: SupabaseClient; userI
   const last = rated.at(-1);
   const reference = baseline?.overall ?? rated[0]?.overall ?? null;
   const change = last && reference != null && (baseline || rated.length > 1) ? Math.round((last.overall! - reference) * 10) / 10 : null;
-  const weeks = weeksCovered(rated);
-  const trend = rated.slice(-10).map((p) => p.overall!);
+  const trend = rated.slice(-10).map((p) => ({ date: p.date, value: p.overall! }));
   // Pickle's brine jar. Games compare with the baseline first; practice and "All" start from the first rating.
   const analyzed = new Set((items ?? []).filter((i) => deriveAnalysisState({ video: i.video, job: i.job, result: i.result }) === "completed").map((i) => i.session.id));
   const jarSessions: JarSession[] = points.map((p) => ({ date: p.date, overall: p.overall, analyzed: analyzed.has(p.sessionId), planSteps: readPlanTicks(p.sessionId).length }));
@@ -217,20 +215,52 @@ export default function ProgressPage({ sb, userId }: { sb: SupabaseClient; userI
     : last && weakest ? { href: `#/sessions/${last.sessionId}?tab=plan`, label: `Work on ${SKILL_INFO[weakest.skill].label.toLowerCase()} next` }
     : { href: "#/new", label: "Log a game" };
 
-  const tabs = <div role="group" aria-label="Show" className="grid grid-cols-3 gap-1 rounded-full p-1" style={{ background: HERO }}>
+  const tabs = <PillTrack role="group" aria-label="Show" activeIndex={PROGRESS_MODES.indexOf(mode)} className="grid grid-cols-3 gap-1 rounded-full p-1" style={{ background: HERO }}>
     {PROGRESS_MODES.map((m) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}
-      className={`min-h-[44px] rounded-full text-sm font-bold ${pressable}`}
-      style={mode === m ? { background: ACTION, color: ON_ACTION } : { color: "#c6d3ca" }}>{MODE_LABELS[m]}</button>)}
-  </div>;
+      className={`min-h-[44px] rounded-full text-sm font-bold ${mode === m ? "pill-on" : ""} ${pressable}`}
+      style={mode === m ? undefined : { color: "#c6d3ca" }}>{MODE_LABELS[m]}</button>)}
+  </PillTrack>;
   const card = { ...cardStyle, borderTop: `4px solid ${CHECK}` };
 
   // ── Detail screens ──────────────────────────────────────────────────────
   if (view) {
-    const titles: Record<View, string> = { skills: "Skills", games: "Games & results", jar: "Pickle's jar", habits: "Before & after", rate: "Games to rate" };
+    const titles: Record<View, string> = { goals: "Your goals", skills: "Skills", games: "Games & results", jar: "Pickle's jar", habits: "Before & after", rate: "Games to rate" };
     return <div className="space-y-4">
       <a href="#/progress" className="inline-flex min-h-[44px] items-center gap-1 text-sm font-bold" style={{ color: ACCENT_INK }}>‹ Progress</a>
       <h1 className="text-2xl font-extrabold" style={{ color: INK }}>{titles[view]}</h1>
-      {view !== "rate" && tabs}
+      {view !== "rate" && view !== "goals" && tabs}
+
+      {view === "goals" && (goals.length > 0 ? <section aria-label="Your goals" className="rounded-[20px] p-4" style={card}>
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="shrink-0 text-[17px] font-extrabold">Goal period</h2>
+              <span className="text-xs" style={{ color: INK_3 }}>{injury.open ? "paused for recovery mode"
+                : goalsEnded ? `ended ${shortDate(goals[0].due!)}` : goals[0]?.due ? `due ${shortDate(goals[0].due)}` : weeksLabel(goalLength)}
+                {" · "}<a href="#/settings" className="inline-flex min-h-[44px] items-center font-bold underline" style={{ color: ACCENT_INK }}>Change</a></span>
+            </div>
+            <div className="mt-2.5"><ChecklistBar bare label="Goals reached" done={reached} total={goals.length} count={`${reached} of ${goals.length} reached`} /></div>
+            {open.length > 0 && <>
+              <p className="mt-3 text-xs font-bold" style={{ color: INK_2 }}>Still to reach</p>
+              <ul className="mt-1 space-y-2.5">
+                {open.map((g) => <li key={g.skill}>
+                  <div className="flex justify-between gap-3 text-sm"><b style={{ color: INK }}>{g.label}</b>
+                    <span style={{ ...numStyle, color: INK_2 }}>{g.now == null ? `not rated · goal ${g.target}` : `${g.now} of ${g.target}`}</span></div>
+                  <div className="relative mt-1.5 h-2 overflow-hidden rounded-full" style={{ background: SURFACE_2 }}>
+                    <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.round(g.fraction * 100)}%`, background: CHECK }} /></div>
+                </li>)}
+              </ul>
+            </>}
+            {reached > 0 && <details className="mt-2 text-sm" open={open.length === 0}>
+              <summary className="min-h-[44px] cursor-pointer py-2.5 font-bold" style={{ color: ACCENT_INK }}>Reached ({reached})</summary>
+              <ul>{goals.filter((g) => g.reached).map((g) => <li key={g.skill} className="flex justify-between gap-3 py-1" style={{ color: INK_2 }}>
+                <span>✓ {g.label}</span><span style={numStyle}>now {g.now}</span></li>)}</ul>
+            </details>}
+            {/* Once the due date passes, say so and offer the next step (re-rating starts a new period). */}
+            {goalsEnded && <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-[14px] px-3 py-2.5" style={{ background: SURFACE_2 }}>
+              <span className="text-sm font-bold" style={{ color: INK }}>Goal period ended</span>
+              <a href="#/welcome" className={`inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-extrabold ${pressable}`}
+                style={{ background: ACTION, color: ON_ACTION }}>Set new goals</a>
+            </div>}
+          </section> : <p className="text-base" style={{ color: INK_2 }}>No goals yet. <a href="#/welcome" className="inline-flex min-h-[44px] items-center font-bold underline" style={{ color: ACCENT_INK }}>Set your baseline</a> to get some.</p>)}
 
       {view === "skills" && <section aria-label="Skills" className="rounded-[20px] p-4" style={card}>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs" style={{ color: INK_3 }}>
@@ -243,7 +273,7 @@ export default function ProgressPage({ sb, userId }: { sb: SupabaseClient; userI
       </section>}
 
       {view === "games" && (showResults ? <section aria-label="Game results" className="grid grid-cols-2 gap-3">
-        <div className="flex min-w-0 flex-col gap-1.5 rounded-[22px] p-3.5" style={{ background: CHECK, color: ON_CHECK }}>
+        <div className="flex min-w-0 flex-col gap-1.5 rounded-[22px] p-3.5" style={{ background: CHECK_FILL, color: ON_CHECK }}>
           <p className="text-sm font-bold">Win rate</p>
           <div className="flex items-center gap-2.5">
             {results.record && <Ring percent={results.record.rate} />}
@@ -252,7 +282,7 @@ export default function ProgressPage({ sb, userId }: { sb: SupabaseClient; userI
           </div>
         </div>
         <div className="flex min-w-0 flex-col gap-1.5 rounded-[22px] p-3.5" style={{ background: "color-mix(in srgb, var(--pp-green) 16%, var(--pp-surface))", border: "1px solid color-mix(in srgb, var(--pp-green) 30%, var(--pp-line))" }}>
-          <p className="text-sm font-bold" style={{ color: CHECK }}>Unforced errors</p>
+          <p className="text-sm font-bold" style={{ color: ACCENT_INK }}>Unforced errors</p>
           {results.errors ? <>
             <div role="img" aria-label={`Unforced errors over the last ${results.errors.levels.length} games: ${results.errors.levels.join(", ")}`}
               className="flex h-12 items-end gap-1">
@@ -264,7 +294,7 @@ export default function ProgressPage({ sb, userId }: { sb: SupabaseClient; userI
         </div>
         <div className="col-span-2 flex items-center gap-3 rounded-[22px] p-3.5" style={{ ...cardStyle, borderTop: `4px solid ${ACTION}` }}>
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-bold" style={{ color: CHECK }}>Games won</span>
+            <span className="block text-sm font-bold" style={{ color: ACCENT_INK }}>Games won</span>
             <span className="mt-1 block text-[30px] leading-none" style={numStyle}>{results.gamesWon ? <>{results.gamesWon.won}<span className="text-lg" style={{ color: INK_3 }}>/{results.gamesWon.played}</span></> : "—"}</span>
           </span>
           <span className="text-right text-sm" style={{ color: INK_2 }}>
@@ -299,115 +329,73 @@ export default function ProgressPage({ sb, userId }: { sb: SupabaseClient; userI
     </div>;
   }
 
-  // ── Overview: goals, the average, what changed, rows for the rest, one next step ──
+  // ── Overview ("Next Up" look): one sentence, the chart, what changed, then rows for the rest ──
+  const up = moved.filter((r) => r.change > 0), down = moved.filter((r) => r.change < 0), same = skills.filter((r) => r.change === 0);
+  const statement = !last ? `Rate a ${kindWord} to see your progress.`
+    : change == null ? `You’re starting at ${last.overall!.toFixed(1)}.`
+    : change === 0 ? `Holding steady at ${last.overall!.toFixed(1)}.`
+    : `You’re ${change > 0 ? "up" : "down"} ${Math.abs(change).toFixed(1)} since you started.`;
+  const skillList = (list: typeof skills, title: string) => list.length > 0 && <section aria-label={title}>
+    <FlatTitle>{title}</FlatTitle>
+    <ul>{list.map((r) => <li key={r.skill} className={flatRow} style={flatLine}>
+      <span className="text-base font-bold" style={{ color: INK }}>{SKILL_INFO[r.skill].label}</span>
+      <span className="shrink-0 text-[28px] leading-none" style={{ ...numStyle, color: r.change > 0 ? ACCENT_INK : WARN }}>{r.base} → {r.now}</span>
+    </li>)}</ul>
+  </section>;
+  const count = (n: number) => `${n} ${n === 1 ? "skill" : "skills"}`;
+
   return (
-    <div className="space-y-4">
-      <PageHero band title="Progress"
-        action={items && <span className="pb-1.5 text-[15px] font-semibold" style={{ color: "#c6d3ca" }}>
-          {rated.length ? `${rated.length} rated · ${weeks} week${weeks === 1 ? "" : "s"}` : `${items.length ? `${items.length} logged · ` : ""}0 rated yet`}</span>} />
-      {tabs}
-      {error && <Notice tone="error">{error}</Notice>}
-      {injury.open && <RecoveryCard sb={sb} injury={injury.open} onChanged={() => void injury.reload()} showPlan={false} />}
+    <div className="space-y-7">
+      <div className="space-y-5">
+        {tabs}
+        {error && <Notice tone="error">{error}</Notice>}
+        {injury.open && <RecoveryCard sb={sb} injury={injury.open} onChanged={() => void injury.reload()} showPlan={false} />}
+      </div>
 
-      <div className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
-        <div className="space-y-4">
-          {goals.length > 0 && <section aria-label="Your goals" className="rounded-[20px] p-4" style={card}>
-            <div className="flex items-baseline justify-between gap-2">
-              <h2 className="shrink-0 text-[17px] font-extrabold">Your goals</h2>
-              <span className="text-xs" style={{ color: INK_3 }}>{injury.open ? "paused for recovery mode"
-                : goalsEnded ? `ended ${shortDate(goals[0].due!)}` : goals[0]?.due ? `due ${shortDate(goals[0].due)}` : weeksLabel(goalLength)}
-                {" · "}<a href="#/settings" className="font-bold underline" style={{ color: ACCENT_INK }}>Change</a></span>
-            </div>
-            <div className="mt-2.5"><ChecklistBar bare label="Goals reached" done={reached} total={goals.length} count={`${reached} of ${goals.length} reached`} /></div>
-            {open.length > 0 && <>
-              <p className="mt-3 text-xs font-bold" style={{ color: INK_2 }}>Still to reach</p>
-              <ul className="mt-1 space-y-2.5">
-                {open.map((g) => <li key={g.skill}>
-                  <div className="flex justify-between gap-3 text-sm"><b style={{ color: INK }}>{g.label}</b>
-                    <span style={{ ...numStyle, color: INK_2 }}>{g.now == null ? `not rated · goal ${g.target}` : `${g.now} of ${g.target}`}</span></div>
-                  <div className="relative mt-1.5 h-2 overflow-hidden rounded-full" style={{ background: SURFACE_2 }}>
-                    <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.round(g.fraction * 100)}%`, background: CHECK }} /></div>
-                </li>)}
-              </ul>
-            </>}
-            {reached > 0 && <details className="mt-2 text-sm" open={open.length === 0}>
-              <summary className="min-h-[40px] cursor-pointer py-2 font-bold" style={{ color: ACCENT_INK }}>Reached ({reached})</summary>
-              <ul>{goals.filter((g) => g.reached).map((g) => <li key={g.skill} className="flex justify-between gap-3 py-1" style={{ color: INK_2 }}>
-                <span>✓ {g.label}</span><span style={numStyle}>now {g.now}</span></li>)}</ul>
-            </details>}
-            {/* Once the due date passes, say so and offer the next step (re-rating starts a new period). */}
-            {goalsEnded && <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-[14px] px-3 py-2.5" style={{ background: SURFACE_2 }}>
-              <span className="text-sm font-bold" style={{ color: INK }}>Goal period ended</span>
-              <a href="#/welcome" className={`inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-extrabold ${pressable}`}
-                style={{ background: ACTION, color: ON_ACTION }}>Set new goals</a>
-            </div>}
-          </section>}
-
-          <section aria-label={`Average ${kindWord} rating`} className="rounded-[22px] p-4" style={{ background: HERO, color: ON_HERO, borderTop: `4px solid ${ACTION}` }}>
-            <p className="text-sm font-bold" style={{ color: "#c6d3ca" }}>Average {kindWord} rating <span className="font-semibold">· out of 5</span></p>
-            {last ? <>
-              <p className="mt-1 flex flex-wrap items-baseline gap-x-3"><span className="text-[64px] leading-[0.95]" style={numStyle}>{last.overall!.toFixed(1)}</span>
-              <span className="text-base font-bold" style={{ color: change != null && change < 0 ? "#ff8a65" : ACTION }}>
-                {change == null ? `Your first ${kindWord} rating`
-                  : change === 0 ? `Same as your ${baseline ? "baseline" : "first"}`
-                  : `${change > 0 ? "▲ +" : "▼ "}${change.toFixed(1)} since your ${baseline ? "baseline" : "first rating"}`}</span></p>
-              {baseline && <p className="mt-1 text-sm" style={{ color: "#c6d3ca" }}>Baseline {baseline.overall.toFixed(1)}{baseline.setAt ? ` · set ${shortDate(baseline.setAt)}` : ""}</p>}
-            </> : <>
-              <p className="mt-1.5 text-2xl font-extrabold">No rating yet</p>
-              <p className="mt-1 text-sm" style={{ color: "#c6d3ca" }}>
-                {mode === "games" && allPoints.some((p) => p.overall != null) ? "No rated games yet. Try Practice or All." : `Rate a ${kindWord} to see your trend`}</p>
-              {baseline && <p className="mt-1 text-sm" style={{ color: "#c6d3ca" }}>Your baseline is {baseline.overall.toFixed(1)}</p>}
-            </>}
-            {trend.length >= 2 && <div className="mt-3"><Trend values={trend} baseline={baseline?.overall ?? null} /></div>}
+      <div className="space-y-7 lg:grid lg:grid-cols-2 lg:items-start lg:gap-12 lg:space-y-0">
+        <div className="space-y-7">
+          <section aria-label={`Average ${kindWord} rating`}>
+            <Statement as="h1">{statement}</Statement>
+            <p className="mt-2 text-[15px] leading-snug" style={{ color: INK_2 }}>
+              {last ? `Average ${kindWord} rating out of 5, from your own ratings.`
+                : mode === "games" && allPoints.some((p) => p.overall != null) ? "No rated games yet. Try Practice or All."
+                : baseline ? `Your baseline is ${baseline.overall.toFixed(1)}.` : "Your ratings show up here after each one."}</p>
+            {trend.length >= 2 && <div className="mt-3"><Trend points={trend} start={reference} /></div>}
           </section>
+          <div>
+          {last && (up.length > 0 || down.length > 0) && <div className="space-y-7">
+            {skillList(up, `${count(up.length)} went up`)}
+            {skillList(down, `${count(down.length)} went down`)}
+          </div>}
+          {skills.length > 0 && <section aria-label="Other skills">
+            {same.length > 0 && <details className="group border-t" style={flatLine}>
+              <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 text-base font-bold [&::-webkit-details-marker]:hidden" style={{ color: ACCENT_INK }}>
+                {count(same.length)} stayed the same
+                <ChevronDown size={20} aria-hidden="true" className="shrink-0 transition-transform duration-200 ease-out group-open:rotate-180" /></summary>
+              <ul className="pb-2">{same.map((r) => <li key={r.skill} className="flex min-h-[40px] items-center justify-between gap-3 text-[15px]" style={{ color: INK }}>
+                <span>{SKILL_INFO[r.skill].label}</span><span className="text-2xl leading-none" style={numStyle}>{r.now}</span></li>)}</ul>
+            </details>}
+            <FlatRow href="#/progress?view=skills" title="All skills" detail={Object.keys(peer).length ? "With your partner’s ratings" : "Where you started and where you are"} />
+          </section>}
+          </div>
         </div>
 
-        <div className="space-y-4">
-          {skills.length > 0 && <section aria-label="What changed" className="rounded-[20px] p-4" style={card}>
-            <h2 className="text-[17px] font-extrabold">What changed</h2>
-            <p className="text-xs" style={{ color: INK_3 }}>Since your {baseline ? "baseline" : "first rating"} · out of 5</p>
-            <ul className="mt-2">
-              {moved.slice(0, 4).map((r) => <li key={r.skill} className="flex min-h-[44px] items-center justify-between gap-3 border-t text-sm" style={{ borderColor: BORDER }}>
-                <span style={{ color: INK }}>{SKILL_INFO[r.skill].label}</span>
-                <span className="shrink-0 font-bold" style={{ color: r.change > 0 ? ACCENT_INK : WARN }}>
-                  <span style={numStyle}>{r.base} → {r.now}</span> · {r.change > 0 ? `▲ ${r.change} up` : `▼ ${-r.change} down`}</span>
-              </li>)}
-              {moved.length === 0 && <li className="py-2 text-sm" style={{ color: INK_2 }}>No change yet. Keep rating your {kindWord === "practice" ? "practices" : "games"}.</li>}
-            </ul>
-            <a href="#/progress?view=skills" className="mt-1 flex min-h-[44px] items-center justify-between border-t text-sm font-bold" style={{ borderColor: BORDER, color: ACCENT_INK }}>
-              {skills.length - Math.min(4, moved.length) > 0 ? `${skills.length - Math.min(4, moved.length)} other skills · See all` : "See all skills"}
-              <ChevronRight size={18} aria-hidden="true" /></a>
-          </section>}
-
-          <section aria-label="More" className="rounded-[20px] px-4 py-1" style={cardStyle}>
-            <ul>
-              {mode !== "practice" && <MoreRow view="games" title="Games & results"
-                detail={results.record ? `Won ${results.record.won} of ${results.record.won + results.record.lost}${results.errors ? ` · errors ${ERROR_STYLE[results.errors.latest].label.toLowerCase()}` : ""}` : "Add Won/Lost to see your record"} />}
-              {(points.length > 0 || baseline) && <MoreRow view="jar" title="Pickle's jar" detail={`${jar.name} · ${questsDone} of ${quests.length} quests this week`} />}
-              <MoreRow view="habits" title="Before & after" detail={headline ?? "How sleep and warm-ups line up with your games"} />
-              {courtTests && <li className="border-t first:border-t-0" style={{ borderColor: BORDER }}>
-                <a href="#/tests" className={`flex min-h-[56px] items-center justify-between gap-3 py-2.5 ${pressable}`}>
-                  <span className="min-w-0"><b className="block text-[15px]" style={{ color: INK }}>Court tests</b>
-                    <span className="block text-[13px]" style={{ color: INK_2 }}>{!lastTest ? "Optional · 5 counted drills at the court"
-                      : retestIn != null && retestIn > 0 ? `Last ${shortDate(lastTest)} · re-test in ${retestIn} day${retestIn === 1 ? "" : "s"}` : `Last ${shortDate(lastTest)} · time to re-test`}</span></span>
-                  <ChevronRight size={18} aria-hidden="true" style={{ color: INK_3 }} />
-                </a>
-              </li>}
-              {unrated.length > 0 && <MoreRow view="rate" title="Games to rate" detail={`${unrated.length} ${unrated.length === 1 ? "game" : "games"} without your ratings`} />}
-            </ul>
+        <div className="space-y-7">
+          <section aria-label="More" className="border-b" style={flatLine}>
+            {goals.length > 0 && <FlatRow href="#/progress?view=goals" title="Your goals" detail={`${reached} of ${goals.length} reached${injury.open ? ". Paused while you recover"
+              : goalsEnded ? ". Time to set new ones" : goals[0]?.due ? `. Due ${shortDate(goals[0].due)}` : ""}`} />}
+            {mode !== "practice" && <FlatRow href="#/progress?view=games" title={results.record ? `Won ${results.record.won} of ${results.record.won + results.record.lost}` : "Games and results"}
+              detail={results.record ? `Games and results${results.errors ? `. Errors: ${ERROR_STYLE[results.errors.latest].label.toLowerCase()}` : ""}` : "Add Won or Lost to see your record"} />}
+            <FlatRow href="#/progress?view=habits" title="Sleep and warm-ups" detail={headline ?? "How they line up with your games"} />
+            {courtTests && <FlatRow href="#/tests" title="Court tests" detail={!lastTest ? "Optional. 5 counted drills at the court"
+              : retestIn != null && retestIn > 0 ? `Last ${shortDate(lastTest)}. Test again in ${retestIn} day${retestIn === 1 ? "" : "s"}` : `Last ${shortDate(lastTest)}. Time to test again`} />}
+            {(points.length > 0 || baseline) && <FlatRow href="#/progress?view=jar" title="Pickle’s jar" detail={`${jar.name}. ${questsDone} of ${quests.length} quests this week`} />}
+            {unrated.length > 0 && <FlatRow href="#/progress?view=rate" title="Games to rate" detail={`${unrated.length} without your ratings`} />}
+            {!baseline && profile && <FlatRow href="#/welcome" title="Set your baseline" detail="Rate 3 skills so Pickle can set your goals" />}
+            {rated.length < 3 && <FlatRow href="#/example" title="See an example game" detail="What this page looks like after a few games" />}
           </section>
 
-          {!baseline && profile && <a href="#/welcome" className={`flex min-h-[56px] items-center justify-between gap-3 rounded-[16px] px-4 py-3 ${pressable}`} style={cardStyle}>
-            <span><b className="block text-sm">Set your baseline</b><span className="text-xs" style={{ color: INK_2 }}>Rate 3 skills so Pickle can set your goals</span></span>
-            <span className="inline-flex items-center gap-1 font-bold" style={{ color: ACCENT_INK }}>Start <ChevronRight size={16} aria-hidden="true" /></span>
-          </a>}
-          {rated.length < 3 && <a href="#/example" className={`grid min-h-[64px] grid-cols-[40px_1fr_20px] items-center gap-2.5 rounded-[16px] px-3 py-1.5 ${pressable}`} style={{ background: CREAM, color: ON_CREAM }}>
-            <img src={mascotUrl} alt="" aria-hidden="true" className="h-[52px] w-10 object-contain" />
-            <span><b className="block text-sm">See an example game</b><span className="text-xs" style={{ color: "#36413a" }}>What this page looks like after a few games</span></span>
-            <ChevronRight size={20} aria-hidden="true" />
-          </a>}
-
-          <a href={next.href} className={`flex min-h-[52px] w-full items-center justify-center rounded-full px-4 text-base font-extrabold ${pressable}`}
+          <a href={next.href} className={`flex min-h-[52px] w-full items-center justify-center rounded-full px-4 text-center text-base font-extrabold ${pressable}`}
             style={{ background: ACTION, color: ON_ACTION }}>{next.label}</a>
         </div>
       </div>

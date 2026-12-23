@@ -18,15 +18,15 @@ import {
   type UploadLimits, type UploadUsage,
 } from "../../lib/upload/limits";
 import { initials, listOtherPlayers, saveOtherPlayers, shortId, type OtherPlayer } from "../../lib/api/players";
-import { AvatarStack } from "./sessionUi";
 import { hasUploadConsent, loadCapture, recordUploadConsent, type Capture } from "../../lib/api/capture";
 import { getSelfAssessment } from "../../lib/api/selfAssessment";
 import { GamePhases, type Phase } from "./GamePhases";
 import type { CaptureStep } from "./CapturePanel";
 import { BaselineNotice } from "./BaselineNotice";
-import { ACCENT_INK, BLUE_SKY, BORDER, DISPLAY_FONT, INK, NUM_FONT, ORANGE, WHITE_DIM, WHITE_SUB, alpha } from "../theme";
-import { Card, Chip, Notice, PreferenceSwitch, SegmentedTabs, Sheet, fieldStyle, pressable, tabPanelProps } from "../shell/primitives";
+import { ACCENT_INK, BLUE_SKY, BORDER, DISPLAY_FONT, INK, ORANGE, WHITE_DIM, WHITE_SUB, alpha } from "../theme";
+import { Card, Chip, Notice, PreferenceSwitch, Sheet, fieldStyle, numStyle, pressable } from "../shell/primitives";
 import { addBuddyGameVideo, buddyVideoErrorText, getBuddyGameVideo, setBuddyCanUse, type BuddyGameVideo } from "../../lib/api/buddyVideo";
+import { FlatRow, FlatTitle } from "../shell/flat";
 import { SelfAssessmentPanel } from "../selfAssessment/SelfAssessmentPanel";
 import { AnalysisParamsForm, PlayersOnCourtToggle, ProgressBar, defaultPlayersOnCourt, type AnalysisParams, type PlayersOnCourt } from "../analysis/AnalysisStatus";
 import { CourtCorrection } from "../analysis/CourtCorrection";
@@ -54,7 +54,7 @@ type DetailTab = "plan" | "players" | "video" | "journal";
 export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; userId: string }) {
   const { analytics } = useDataUse();
   const { sessionId = "" } = useParams();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
   const navigate = useNavigate();
   const [bundle, setBundle] = useState<SessionBundle | null | undefined>(undefined);
@@ -83,7 +83,13 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
   } | null>(null);
   const [consentConfirmed, setConsentConfirmed] = useState(false);
   const [consentChecked, setConsentChecked] = useState(false);
-  const [tab, setTab] = useState<DetailTab | null>(requestedTab === "plan" || requestedTab === "players" || requestedTab === "video" || requestedTab === "journal" ? requestedTab : null);
+  // The open part lives in the address, so the phone's back button returns to the game.
+  const tab: DetailTab | null = requestedTab === "plan" || requestedTab === "players" || requestedTab === "video" || requestedTab === "journal" ? requestedTab : null;
+  const setTab = (next: DetailTab) => {
+    if (next !== activeTabRef.current) setSearchParams((prev) => { const q = new URLSearchParams(prev); q.set("tab", next); return q; });
+    window.scrollTo({ top: 0 });
+  };
+  const activeTabRef = useRef<DetailTab | null>(null);
   const [loadError, setLoadError] = useState("");
   const injury = useInjury(sb);
   const loadedOnce = useRef(false);
@@ -95,6 +101,7 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
   // Pre-game / In-game / Post-game progress. Optional: on older databases the strip just shows no ticks.
   const [capture, setCapture] = useState<Capture | null>(null);
   const [rated, setRated] = useState(false);
+  const [phasesLoaded, setPhasesLoaded] = useState(false);
   const [journalStep, setJournalStep] = useState<CaptureStep>(0);
   const uploadRef = useRef<UploadHandle | null>(null);
   const inFlight = useRef(false); // guards against double clicks before React re-renders
@@ -111,10 +118,10 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
     }
   }, [sb, sessionId]);
   useEffect(() => {
-    if (bundle !== undefined) return setSlow(false);
+    if (bundle !== undefined && (tab || phasesLoaded)) return setSlow(false);
     const timer = window.setTimeout(() => setSlow(true), 10_000);
     return () => window.clearTimeout(timer);
-  }, [bundle]);
+  }, [bundle, tab, phasesLoaded]);
 
   useEffect(() => { void load(); }, [load]);
   // A game from a buddy session: who uploads, and the other player's video to add (update 15).
@@ -184,7 +191,7 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
     void Promise.all([
       loadCapture(sb, sessionId).catch(() => null),
       getSelfAssessment(sb, sessionId).catch(() => null),
-    ]).then(([c, a]) => { setCapture(c); setRated(!!a); setSelfRatings(a?.ratings ?? null); });
+    ]).then(([c, a]) => { setCapture(c); setRated(!!a); setSelfRatings(a?.ratings ?? null); setPhasesLoaded(true); });
   }, [sb, sessionId]);
   useEffect(loadPhases, [loadPhases]);
   useEffect(() => setJournalStep(0), [sessionId]);
@@ -338,7 +345,7 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
     }
   }
 
-  if (bundle === undefined) {
+  if (bundle === undefined || (bundle && !tab && !phasesLoaded && !slow)) {
     const retry = () => { setLoadError(""); setSlow(false); void load(); };
     if (loadError || slow) {
       return <div className="space-y-4">
@@ -368,7 +375,9 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
   const jobPlayers: PlayersOnCourt | null = savedPlayers === 2 || savedPlayers === 4 ? savedPlayers : null;
   const courtCount: PlayersOnCourt = playersOnCourt ?? jobPlayers ?? defaultPlayersOnCourt(session.play_format);
   const selfMode = (session.review_mode ?? "video") === "self";
-  const activeTab: DetailTab = tab ?? (selfMode && !video ? "plan" : "video");
+  // A rated game opens on its takeaway; a video session without ratings opens on its video.
+  const activeTab: DetailTab = tab ?? (rated || (selfMode && !video) ? "plan" : "video");
+  activeTabRef.current = activeTab;
   const phase: Phase | null = activeTab === "plan" ? "in" : activeTab === "journal" ? (journalStep === 0 ? "pre" : "post") : null;
   const openPhase = (p: Phase) => {
     if (p === "in") setTab("plan");
@@ -498,7 +507,7 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
           <div className="space-y-3">
             <BaselineNotice />
             <details className="rounded-[16px] p-3" style={{ border: `1px solid ${BORDER}` }}>
-              <summary className="cursor-pointer text-sm font-semibold" style={{ color: BLUE_SKY }}>More recording tips</summary>
+              <summary className="min-h-[44px] cursor-pointer py-3 text-sm font-semibold" style={{ color: BLUE_SKY }}>More recording tips</summary>
               <ul className="mt-2 list-disc space-y-1 pl-5 text-sm" style={{ color: WHITE_DIM }}>
                 <li>Use a stable tripod behind a baseline, high enough to see players and court lines.</li>
                 <li>Keep the full court visible in landscape at 1080p (720p minimum) and at least 30 fps.</li>
@@ -559,7 +568,7 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
             </div>
             <p className="text-sm" style={{ color: WHITE_DIM }}>The analyzer finds the court lines by itself. If it gets them wrong, you can correct them later with "Re-run analysis".</p>
             <details className="rounded-xl p-3" style={{ border: `1px solid ${BORDER}` }}>
-              <summary className="text-sm font-semibold cursor-pointer" style={{ color: BLUE_SKY }}>Advanced analysis options</summary>
+              <summary className="min-h-[44px] cursor-pointer py-3 text-sm font-semibold" style={{ color: BLUE_SKY }}>Advanced analysis options</summary>
               <label className="mt-3 flex items-start gap-2 text-sm" style={{ color: WHITE_DIM }}>
                 <input type="checkbox" className="mt-0.5 h-5 w-5" checked={markCourtMyself} onChange={(e) => setMarkCourtMyself(e.target.checked)} />
                 <span>Mark the court points myself before uploading (for unusual camera angles)</span>
@@ -638,106 +647,87 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
     opponents: [0, 1].map((i) => players.filter((p) => p.role === "opponent")[i]?.display_name ?? ""),
   });
 
+  const partners = players.filter((p) => p.role === "partner").map((p) => p.display_name);
+  const opponents = players.filter((p) => p.role === "opponent").map((p) => p.display_name);
+  const phasesDone = { pre: !!capture?.checkin, in: rated, post: !!(capture?.recovery || capture?.reflection) };
+  const allDone = phasesDone.pre && phasesDone.in && phasesDone.post;
+  const checklist = <GamePhases current={phase} onOpen={openPhase} done={phasesDone} />;
+  const resultBlock = <div>
+    <GameResult session={session} partners={partners} opponents={opponents} />
+    {session.notes && <p className="mt-2 text-[15px] leading-relaxed" style={{ color: WHITE_DIM }}>{session.notes}</p>}
+  </div>;
+  const partTitle = { plan: "", players: "Players", video: "Video", journal: "Journal" }[activeTab];
+
   return (
     <div>
-      <section className="pb-5" style={{ color: INK }}>
-        <a href="#/sessions" className="-ml-1 mb-2 inline-flex min-h-[44px] items-center gap-1 px-1 text-sm font-semibold" style={{ color: ACCENT_INK }}><ArrowLeft size={16} aria-hidden="true" /> Sessions</a>
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            {scoreGames(session.match_score).length > 0 ? startTimeLabel(session.actual_start_at) && <p className="text-sm" style={{ color: WHITE_SUB }}>{startTimeLabel(session.actual_start_at)}</p>
-            : <p className="text-sm" style={{ color: WHITE_SUB }}>
-              {KIND_LABELS[sessionKind(session)]}{session.tournament_round ? ` · ${session.tournament_round}` : ""} · {new Date(`${session.session_date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}{startTimeLabel(session.actual_start_at) ? ` · ${startTimeLabel(session.actual_start_at)}` : ""} · {FORMAT_LABELS[session.play_format]}
-            </p>}
-            <h1 className="mt-1 break-words text-[1.75rem] font-extrabold leading-[1.1] tracking-[-0.02em] md:text-4xl" style={{ fontFamily: DISPLAY_FONT }}>{session.title}
-              <button type="button" aria-label="Rename session" onClick={() => { openDetails(); window.setTimeout(() => document.getElementById("edit-details")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); }}
-                className="ml-1.5 inline-grid h-9 w-9 place-items-center rounded-full align-middle" style={{ color: ACCENT_INK }}><Pencil size={18} aria-hidden="true" /></button></h1>
-          </div>
-          <button type="button" title="Delete session" aria-label="Delete session" disabled={busy || state === "uploading" || state === "processing"}
+      <section className="pb-4" style={{ color: INK }}>
+        <div className="flex items-center justify-between gap-3">
+          {activeTab === "plan"
+            ? <a href="#/sessions" className="-ml-1 inline-flex min-h-[44px] items-center gap-1 px-1 text-[15px] font-semibold" style={{ color: ACCENT_INK }}><ArrowLeft size={18} aria-hidden="true" /> Sessions</a>
+            : <button type="button" onClick={() => setTab("plan")} className={`-ml-1 inline-flex min-h-[44px] min-w-0 items-center gap-1 px-1 text-left text-[15px] font-semibold ${pressable}`} style={{ color: ACCENT_INK }}>
+              <ArrowLeft size={18} aria-hidden="true" className="shrink-0" /> <span className="truncate">{session.title}</span></button>}
+          <div className="-mr-2 flex shrink-0 items-center">
+            <button type="button" aria-label="Rename session" onClick={() => { openDetails(); setTab("players"); window.setTimeout(() => document.getElementById("edit-details")?.scrollIntoView({ behavior: "smooth", block: "start" }), 100); }}
+                className={`grid h-11 w-11 place-items-center rounded-full ${pressable}`} style={{ color: ACCENT_INK }}><Pencil size={18} aria-hidden="true" /></button>
+            <button type="button" title="Delete session" aria-label="Delete session" disabled={busy || state === "uploading" || state === "processing"}
             onClick={() => { if (window.confirm("Delete this session, its ratings, video and results?")) void run(async () => { await deleteSession(sb, bundle); navigate("/sessions"); }); }}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] disabled:opacity-30" style={{ color: WHITE_DIM, border: "1px solid var(--pp-line-strong)" }}>
-            <Trash2 size={16} aria-hidden="true" />
+            className={`grid h-11 w-11 place-items-center rounded-full ${pressable}`} style={{ color: WHITE_DIM }}>
+            <Trash2 size={18} aria-hidden="true" />
           </button>
+          </div>
         </div>
-        {scoreGames(session.match_score).length > 0 ? <Scoreboard session={session} players={players} />
-        : (session.tournament_name || session.tournament_round || session.match_result || session.match_score) && (
-          <p className="mt-2 text-base font-bold tabular-nums">
-            {[session.tournament_name, session.tournament_round, session.match_result === "win" ? "Won" : session.match_result === "loss" ? "Lost" : null, session.match_score].filter(Boolean).join(" · ")}
-          </p>
-        )}
-        {players.length > 0 && <div className="mt-3 flex flex-wrap items-center gap-2 text-sm" style={{ color: WHITE_DIM }}>
-          <AvatarStack names={players.map((p) => p.display_name)} size={30} />
-          <span>
-            {players.some((p) => p.role === "partner") && <>With {players.filter((p) => p.role === "partner").map((p) => p.display_name).join(", ")}{" · "}</>}
-            {players.some((p) => p.role === "opponent") && <>vs {players.filter((p) => p.role === "opponent").map((p) => p.display_name).join(" & ")}</>}
-          </span>
-        </div>}
-        {session.notes && <p className="mt-2 text-sm leading-relaxed" style={{ color: WHITE_DIM }}>{session.notes}</p>}
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          {session.improvement_goals?.length > 0 && (
-            <ul className="flex flex-wrap gap-2" aria-label="Your focus">
-              {session.improvement_goals.map((goal: ImprovementGoal) => (
-                <li key={goal} className="rounded-[8px] px-2.5 py-1 text-[13px] font-semibold" style={{ background: "var(--pp-surface-2)", color: INK }}>
-                  {GOAL_LABELS[goal]}{session[`${goal}_rating`] ? ` · ${session[`${goal}_rating`]}/5` : ""}
-                </li>
-              ))}
-            </ul>
-          )}
-          <button type="button" className="min-h-[44px] px-1 text-sm font-semibold underline" style={{ color: ACCENT_INK }}
-            onClick={() => setGoalDraft({
-              improvement_goals: session.improvement_goals ?? [],
-              positioning_rating: session.positioning_rating ?? null,
-              shot_outcomes_rating: session.shot_outcomes_rating ?? null,
-              shot_technique_rating: session.shot_technique_rating ?? null,
-          })}>Edit focus</button>
-        </div>
+        {activeTab === "plan"
+          ? <h1 className="mt-1 break-words text-base font-bold" style={{ color: WHITE_DIM }}>{session.title}</h1>
+          : <h1 className="mt-1 text-[2.125rem] font-extrabold leading-[1.08] tracking-[-0.03em]" style={{ fontFamily: DISPLAY_FONT }}>{partTitle}</h1>}
       </section>
       <Sheet>
       <div className="space-y-4">
 
-      {goalDraft && (
-        <Card accent={BLUE_SKY}>
-          <GoalFields value={goalDraft} onChange={setGoalDraft} />
-          <div className="flex gap-2 mt-3">
-            <button type="button" disabled={busy || goalDraft.improvement_goals.length === 0}
-              onClick={() => void run(async () => {
-                await updateSessionGoals(sb, session.id, goalDraft);
-                setGoalDraft(null);
-              })}
-              className="min-h-[44px] rounded-[12px] px-4 text-sm font-bold disabled:opacity-40"
-              style={{ background: "var(--pp-strong)", color: "var(--pp-on-strong)" }}>Save goals</button>
-            <button type="button" onClick={() => setGoalDraft(null)} className="min-h-[44px] px-3 text-sm font-semibold" style={{ color: WHITE_DIM }}>Cancel</button>
-          </div>
-        </Card>
-      )}
-
-      <GamePhases current={phase} onOpen={openPhase} done={{
-        pre: !!capture?.checkin,
-        in: rated,
-        post: !!(capture?.recovery || capture?.reflection),
-      }} />
-
-      <SegmentedTabs label="Session views" idBase="session" value={activeTab} onChange={setTab} tabs={[
-        { value: "plan", label: "Rate & plan" },
-        { value: "players", label: "Players" },
-        { value: "video", label: "Video", badge: selfMode ? "optional" : undefined },
-        { value: "journal", label: "Journal" },
-      ]} />
-
-      {activeTab === "plan" && <div {...tabPanelProps("session", "plan")} className="space-y-4 outline-none">
+      {activeTab === "plan" && <div className="space-y-7">
         {injury.open && <RecoveryCard sb={sb} injury={injury.open} onChanged={() => void injury.reload()} showPlan={false} />}
-        <SelfAssessmentPanel sb={sb} session={session} recovery={recovery} peerRatings={peerRatings} injured={!!injury.open}
+        <SelfAssessmentPanel key={session.id} sb={sb} session={session} recovery={recovery} peerRatings={peerRatings} injured={!!injury.open}
+          result={resultBlock} checklist={phasesLoaded && !allDone ? checklist : undefined}
           onSaved={() => { loadPhases(); void load(); loadFeedback(); }} />
-        {/* Feedback partners gave shows here; asking for it is at the bottom of the Video tab (22 Nov).
-            The checklist's "Next" replaces the extra "Next: post-game recovery" button (professor's notes, 22 Nov). */}
+        {/* Feedback partners gave shows here; asking for it is at the bottom of the Video part (22 Nov). */}
         <PeerFeedback part="received" sb={sb} sessionTitle={session.title} sessionId={session.id} hasVideo={!!uploadedPath} selfRatings={selfRatings} peerRatings={peerRatings}
           goalSkills={goalSkills} onChanged={loadFeedback}
           onWatch={uploadedPath ? (time) => { setTab("video"); setVideoSeek({ time, id: Date.now() }); } : undefined} />
+        <section aria-label="More from this game" className="lg:max-w-xl">
+          <FlatTitle>More from this game</FlatTitle>
+          <FlatRow title="Players" detail={[...partners, ...opponents].join(", ") || (sessionKind(session) === "solo" ? "Just you" : "Add who you played with")} onClick={() => setTab("players")} />
+          <FlatRow title="Video" detail={loggingOnly ? "No video analysis for this practice" : !state || state === "not_uploaded" ? "Add one to see where you stood" : STATE_LABELS[state]} onClick={() => setTab("video")} />
+          <FlatRow title="Journal" detail="Sleep, warm-up, recovery and notes" onClick={() => setTab("journal")} />
+          <FlatRow title="Focus for this game" detail={session.improvement_goals?.length
+            ? session.improvement_goals.map((goal: ImprovementGoal) => `${GOAL_LABELS[goal]}${session[`${goal}_rating`] ? ` ${session[`${goal}_rating`]}/5` : ""}`).join(", ") : "None chosen"}
+            onClick={() => setGoalDraft(goalDraft ? null : {
+              improvement_goals: session.improvement_goals ?? [],
+              positioning_rating: session.positioning_rating ?? null,
+              shot_outcomes_rating: session.shot_outcomes_rating ?? null,
+              shot_technique_rating: session.shot_technique_rating ?? null,
+            })} />
+          {goalDraft && <div className="pb-4">
+            <GoalFields value={goalDraft} onChange={setGoalDraft} />
+            {error && <div className="mt-3"><Notice tone="error">{error}</Notice></div>}
+            <div className="mt-3 flex gap-2">
+              <button type="button" disabled={busy || goalDraft.improvement_goals.length === 0}
+                onClick={() => void run(async () => {
+                  await updateSessionGoals(sb, session.id, goalDraft);
+                  setGoalDraft(null);
+                })}
+                className="min-h-[44px] rounded-full px-5 text-sm font-bold disabled:opacity-40"
+                style={{ background: "var(--pp-strong)", color: "var(--pp-on-strong)" }}>Save focus</button>
+              <button type="button" onClick={() => setGoalDraft(null)} className="min-h-[44px] px-3 text-sm font-semibold" style={{ color: WHITE_DIM }}>Cancel</button>
+            </div>
+          </div>}
+          <FlatRow title="Film your next game" detail="See where you stood on the court map" href="#/new?mode=video" />
+          {phasesLoaded && allDone && checklist}
+        </section>
       </div>}
-      {activeTab === "journal" && <div {...tabPanelProps("session", "journal")} className="outline-none"><CapturePanel key={session.id} sb={sb} session={session}
+      {activeTab === "journal" && <div className="space-y-5">{checklist}<CapturePanel key={session.id} sb={sb} session={session}
         step={journalStep} onStepChange={setJournalStep} onSaved={loadPhases} onSessionUpdated={() => void load()}
         injury={injury.loaded ? injury.open : undefined} onInjuryChanged={() => void injury.reload()} /></div>}
 
-      {activeTab === "players" && <div {...tabPanelProps("session", "players")} className="space-y-4 outline-none">
+      {activeTab === "players" && <div className="space-y-4">
         {(session.tournament_name || session.match_result || session.match_score) && <Card>
           <p className="text-xs font-extrabold" style={{ color: WHITE_SUB }}>Result</p>
           <p className="mt-1 text-2xl font-extrabold" style={{ color: "var(--pp-ink)" }}>{session.match_result === "win" ? "Won" : session.match_result === "loss" ? "Lost" : "Not set"}
@@ -745,7 +735,7 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
           {session.tournament_name && <p className="text-sm" style={{ color: WHITE_DIM }}>{session.tournament_name}{session.tournament_round ? ` · ${session.tournament_round}` : ""}</p>}
         </Card>}
         <Card>
-          <h2 className="text-base font-bold" style={{ fontFamily: DISPLAY_FONT }}>Players</h2>
+          <h2 className="text-base font-bold" style={{ fontFamily: DISPLAY_FONT }}>Who played</h2>
           {sessionKind(session) === "solo" ? <p className="mt-2 text-sm" style={{ color: WHITE_DIM }}>Solo practice: just you.</p> : (
             <ul className="mt-3 grid grid-cols-4 gap-2 text-center text-xs font-semibold">
               {[{ name: "You", role: "" }, ...players.map((p) => ({ name: p.display_name, role: p.role === "partner" ? "Partner" : "Opponent" }))].map((p, i) => (
@@ -828,8 +818,8 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
   
         </div>}
 
-      {activeTab === "video" && <div {...tabPanelProps("session", "video")} className="space-y-4 outline-none">
-      {selfMode && !video && <Notice tone="info">Video analysis is optional. Your practice plan comes from your ratings in <strong>Rate &amp; plan</strong>. Add a clip here if you also want court positions measured.</Notice>}
+      {activeTab === "video" && <div className="space-y-4">
+      {selfMode && !video && <Notice tone="info">Video analysis is optional. Your practice plan comes from your own ratings. Add a clip here if you also want court positions measured.</Notice>}
       {reportReady && error && <Notice tone="error">{error}</Notice>}
       {!reportReady && <Card>
         <p className="text-xs font-bold" style={{ color: BLUE_SKY }}>Video analysis{state ? ` · ${STATE_LABELS[state]}` : ""}</p>
@@ -859,7 +849,7 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
         onSelectTrack={job && finished && !video?.raw_video_deleted_at && !video?.raw_video_deleting_at && !config.trialNoWorker ? (trackId, timeSeconds) => void run(() => requestReanalysis(sb, job.id, {
           ...job.params, selection: { method: "track_id", track_id: trackId }, selection_time_s: timeSeconds,
         })) : undefined} />}
-      {/* "Get a partner's view" lives at the bottom of the Video tab (team request, 22 Nov); feedback received stays in Rate & plan. */}
+      {/* "Get a partner's view" lives at the bottom of the Video tab (team request, 22 Nov); feedback received stays on the game screen. */}
       <PeerFeedback part="ask" sb={sb} sessionTitle={session.title} sessionId={session.id} hasVideo={!!uploadedPath} selfRatings={selfRatings} peerRatings={peerRatings}
         goalSkills={goalSkills} onChanged={loadFeedback} askFor={searchParams.get("ask")} playedWith={playedWith} />
       {parsed && !parsed.ok && (
@@ -879,30 +869,26 @@ function scoreGames(score?: string | null): [number, number][] {
   return [...(score ?? "").matchAll(/(\d{1,2})\s*[-–:]\s*(\d{1,2})/g)].map((m) => [Number(m[1]), Number(m[2])] as [number, number]);
 }
 
-/** Design B scoreboard: a yellow strip with event and date, then one row per side with its points. */
-function Scoreboard({ session, players }: { session: SessionRow; players: { role: string; display_name: string }[] }) {
+/** Who won, with whom, and the score in big numerals. Several games show games won, with each score below. */
+function GameResult({ session, partners, opponents }: { session: SessionRow; partners: string[]; opponents: string[] }) {
   const games = scoreGames(session.match_score);
-  const first = (name: string) => name.trim().split(/\s+/)[0] ?? "";
-  const us = ["You", ...players.filter((p) => p.role === "partner").map((p) => first(p.display_name))].join(" / ");
-  const them = players.filter((p) => p.role === "opponent").map((p) => first(p.display_name)).join(" / ") || "Opponents";
   const wonGames = games.filter(([a, b]) => a > b).length;
-  const won = session.match_result ? session.match_result === "win" : wonGames > games.length - wonGames;
-  const event = session.tournament_name || CONTEXT_LABELS[session.session_context];
-  const row = (name: string, points: number[], winner: boolean) => (
-    <div className="grid grid-cols-[1fr_auto] items-stretch border-t first:border-t-0" style={{ borderColor: "var(--pp-line)" }}>
-      <span className="truncate px-3.5 py-2.5 text-2xl uppercase" style={{ fontFamily: NUM_FONT, fontWeight: 700, color: winner ? INK : WHITE_SUB }}>{name}</span>
-      <span className="flex">{points.map((p, i) => <b key={i} className="grid min-w-[56px] place-items-center px-2 text-[32px] leading-none"
-        style={{ fontFamily: NUM_FONT, ...(winner ? { background: "var(--pp-hero)", color: "var(--pp-action)" } : { background: "var(--pp-surface-2)", color: INK }) }}>{p}</b>)}</span>
+  const won = session.match_result ? session.match_result === "win" : games.length ? wonGames > games.length - wonGames : null;
+  const all = games.map(([a, b]) => `${a}–${b}`);
+  const big = games.length > 1 ? `${wonGames}–${games.length - wonGames}` : all[0];
+  const kind = session.tournament_name || (sessionKind(session) === "tournament" || sessionKind(session) === "solo" ? KIND_LABELS[sessionKind(session)] : CONTEXT_LABELS[session.session_context]);
+  const outcome = won == null ? null : won ? "Won" : "Lost";
+  const headline = [outcome, partners.length ? `with ${partners.join(" and ")}` : null].filter(Boolean).join(", ");
+  const time = startTimeLabel(session.actual_start_at);
+  return <div role="group" aria-label={[outcome ?? "Session", all.join(", ")].filter(Boolean).join(" ")} className="flex items-center justify-between gap-4">
+    <div className="min-w-0 text-[15px] leading-snug" style={{ color: WHITE_DIM }}>
+      {headline && <p className="text-base font-bold" style={{ color: INK }}>{headline[0].toUpperCase() + headline.slice(1)}</p>}
+      {opponents.length > 0 && <p>Against {opponents.join(" and ")}</p>}
+      <p>{new Date(`${session.session_date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}{time ? `, ${time}` : ""}. {FORMAT_LABELS[session.play_format]}</p>
+      <p>{kind}{session.tournament_round ? `, ${session.tournament_round}` : ""}</p>
+      {games.length > 1 && <p>{all.join(", ")}</p>}
+      {!games.length && session.match_score && <p>{session.match_score}</p>}
     </div>
-  );
-  return (
-    <div role="group" aria-label={`${won ? "Won" : "Lost"} ${session.match_score}`} className="mt-3 overflow-hidden rounded-[18px]" style={{ border: "1px solid var(--pp-line)", background: "var(--pp-surface)" }}>
-      <div className="flex justify-between gap-2 px-3 py-1.5 text-sm uppercase tracking-[0.05em]" style={{ background: "var(--pp-action)", color: "var(--pp-on-action)", fontFamily: NUM_FONT, fontWeight: 700 }}>
-        <span className="truncate">{event}{session.tournament_round ? ` · ${session.tournament_round}` : ""} · {FORMAT_LABELS[session.play_format]}</span>
-        <span className="shrink-0">{new Date(`${session.session_date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })} · Final</span>
-      </div>
-      {row(us, games.map(([a]) => a), won)}
-      {row(them, games.map(([, b]) => b), !won)}
-    </div>
-  );
+    {big && <span className="shrink-0 whitespace-nowrap text-[64px] leading-[0.9]" style={{ ...numStyle, color: won ? ACCENT_INK : INK }}>{big}</span>}
+  </div>;
 }

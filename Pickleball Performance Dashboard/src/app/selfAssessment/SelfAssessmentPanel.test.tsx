@@ -99,8 +99,9 @@ describe("SelfAssessmentPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Many" }));
     fireEvent.click(screen.getByRole("button", { name: "See my practice plan" }));
 
-    expect(await screen.findByText("This week's drill")).toBeTruthy();
-    expect(screen.getByText("Build your dinking")).toBeTruthy();
+    expect(await screen.findByText("Do this next week")).toBeTruthy();
+    expect(screen.getByText("Next, work on your dinking.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Dinking Focus 1/ }));
     expect(screen.getAllByText(/Cross-court dink count/).length).toBeGreaterThan(0);
     // Old shot counts out of 10 are cleared when a rating is saved.
     expect(upserts[0]).toMatchObject({ session_id: "s1", ratings: { serve: 4, dinking: 2, volleys: 3 },

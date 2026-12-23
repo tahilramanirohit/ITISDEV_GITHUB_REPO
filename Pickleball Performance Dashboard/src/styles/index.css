@@ -29,7 +29,7 @@
 .coach-wave i:nth-child(2) { animation-delay: 0.15s; }
 .coach-wave i:nth-child(3) { animation-delay: 0.3s; }
 .coach-wave i:nth-child(4) { animation-delay: 0.45s; }
-.coach-lyrics { scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 28px, #000 88%, transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 28px, #000 88%, transparent 100%); }
+.coach-lyrics { scrollbar-width: none; overscroll-behavior: contain; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 28px, #000 88%, transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 28px, #000 88%, transparent 100%); }
 .coach-lyrics::-webkit-scrollbar { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .coach-word, .coach-speaking .coach-pickle, .coach-speaking .coach-wave i { animation: none; }
@@ -40,13 +40,31 @@ a, button, label { -webkit-tap-highlight-color: transparent; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
 }
-/* Slide-up sheets and one-time tips. */
+/* Text links and rows without their own pressed look dim under the finger. */
+@layer base {
+  button { transition: opacity 150ms ease; }
+  button:active:not(:disabled, .pressable, [role="slider"]) { opacity: 0.65; transition-duration: 0ms; }
+}
+/* Tab rows: one yellow pill slides under the labels (PillTrack). */
+.pill-layer { position: absolute; inset: 0 auto 0 0; pointer-events: none; background: var(--pp-action); transition: clip-path 240ms var(--ease-out); }
+.pill-track > button { position: relative; }
+.pill-on { background: var(--pp-action); color: var(--pp-on-action); }
+.pill-track[data-pill] > .pill-on { background: transparent; }
+.pill-track[data-instant] > * { transition-duration: 0ms; }
+/* Bottom sheets: transitions (not keyframes), so they can be caught and reversed. */
+.sheet-panel { transform: translateY(0); transition: transform 320ms var(--ease-drawer); }
+.sheet-backdrop { opacity: 1; transition: opacity 240ms ease; }
+@starting-style {
+  .sheet-panel { transform: translateY(100%); }
+  .sheet-backdrop { opacity: 0; }
+}
+/* Photos and video frames keep a crisp edge on any background. */
+.pp-photo { outline: 1px solid rgb(0 0 0 / 0.1); outline-offset: -1px; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pp-photo { outline-color: rgb(255 255 255 / 0.1); } }
+:root[data-theme="dark"] .pp-photo { outline-color: rgb(255 255 255 / 0.1); }
+/* One-time tips. */
 @keyframes pp-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-@keyframes pp-sheet { from { transform: translateY(100%); } to { transform: none; } }
-@keyframes pp-fade { from { opacity: 0; } to { opacity: 1; } }
-.pp-rise { animation: pp-rise 0.3s cubic-bezier(.2,.8,.2,1) both; }
-.pp-sheet { animation: pp-sheet 0.3s cubic-bezier(.2,.8,.2,1) both; }
-.pp-fade { animation: pp-fade 0.25s ease-out both; }
+.pp-rise { animation: pp-rise 0.3s var(--ease-out) both; }
 
 /* Readable type throughout the existing app, without changing the hierarchy.
    Small utility text is helper text; normal descriptions use text-sm (16px). */

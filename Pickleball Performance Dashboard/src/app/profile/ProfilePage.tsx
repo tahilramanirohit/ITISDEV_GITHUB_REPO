@@ -5,7 +5,7 @@ import { getProfile, type PlayerProfile } from "../../lib/api/profile";
 import { useSessionsData, weekStreak } from "../sessions/sessionUi";
 import { playerCode } from "../../lib/api/players";
 import { Notice, numStyle } from "../shell/primitives";
-import { ACTION, BORDER, CHECK, HERO, INK, ON_ACTION, ON_CHECK, ON_HERO, ROSE, WHITE, WHITE_SUB, alpha } from "../theme";
+import { ACTION, BORDER, CHECK, CHECK_FILL, HERO, INK, ON_ACTION, ON_CHECK, ON_HERO, ROSE, WHITE, WHITE_SUB, alpha } from "../theme";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { experienceLabel } from "../onboarding/experience";
 
@@ -80,7 +80,7 @@ export default function ProfilePage({ sb, userId, account, signOut }: {
         <p className="mt-1 text-[44px] leading-none" style={numStyle}>{sessions.length}</p>
         <p className="mt-1 text-sm">{rated} rated</p>
       </div>
-      <div className="rounded-[22px] p-4" style={{ background: CHECK, color: ON_CHECK }}>
+      <div className="rounded-[22px] p-4" style={{ background: CHECK_FILL, color: ON_CHECK }}>
         <p className="flex items-center gap-1.5 text-sm font-bold"><Flame size={16} aria-hidden="true" />Week streak</p>
         <p className="mt-1 text-[44px] leading-none" style={numStyle}>{streak}</p>
         <p className="mt-1 text-sm">{streak === 1 ? "week" : "weeks"} in a row</p>

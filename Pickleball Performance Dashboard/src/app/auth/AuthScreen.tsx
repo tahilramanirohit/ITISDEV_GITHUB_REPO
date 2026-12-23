@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { ArrowRight, FlaskConical } from "lucide-react";
 import { CHECK, BORDER, CARD_GLOW, DISPLAY_FONT, GREEN, INK, NEON, NEON_D, OPTIC, OPTIC_INK, ORANGE, PAGE_BG, WHITE, WHITE_DIM, WHITE_SUB } from "../theme";
 import { Notice, PasswordInput, PickleProLogo, fieldStyle, labelClass, labelStyle, mascot2xUrl, pressable } from "../shell/primitives";
+import { PillTrack } from "../shell/PillTrack";
 import { LargeTextToggle } from "../shell/AppShell";
 
 type Mode = "sign_in" | "sign_up" | "reset";
@@ -94,15 +95,15 @@ export function AuthScreen({ sb, devMode, guestMode, samplePreviewEnabled = fals
           </div>
         </div>
         <section id="auth" aria-labelledby="auth-title" className="rounded-[20px] border-t-4 p-4 sm:p-6" style={{ background: WHITE, color: INK, border: `1px solid ${BORDER}`, boxShadow: CARD_GLOW, borderTop: `4px solid ${CHECK}` }}>
-          <div className="mb-5 grid grid-cols-2 gap-1 rounded-full p-1" style={{ background: PAGE_BG }} role="group" aria-label="Account access">
+          <PillTrack activeIndex={mode === "sign_in" ? 0 : mode === "sign_up" ? 1 : -1} className="mb-5 grid grid-cols-2 gap-1 rounded-full p-1" style={{ background: PAGE_BG }} role="group" aria-label="Account access">
             {([["sign_in", "Sign in"], ["sign_up", "Create account"]] as const).map(([value, label]) => (
               <button key={value} type="button" aria-label={`Switch to ${label.toLowerCase()}`} aria-pressed={mode === value} disabled={busy}
-                onClick={() => openForm(value)} className={`min-h-[44px] rounded-full px-2 text-sm font-bold ${pressable}`}
-                style={mode === value ? { background: OPTIC, color: OPTIC_INK } : { color: WHITE_DIM }}>
+                onClick={() => openForm(value)} className={`min-h-[44px] rounded-full px-2 text-sm font-bold ${mode === value ? "pill-on" : ""} ${pressable}`}
+                style={mode === value ? undefined : { color: WHITE_DIM }}>
                 {label}
               </button>
             ))}
-          </div>
+          </PillTrack>
             <h2 id="auth-title" className="sr-only">{mode === "reset" ? "Reset password" : mode === "sign_up" ? "Create an account" : "Sign in"}</h2>
             {mode !== "reset" ? <>
               <button type="button" disabled={busy} onClick={() => void google()} className={`flex min-h-[52px] w-full items-center justify-center gap-3 rounded-full text-base font-extrabold ${pressable}`} style={{ background: "var(--pp-google-bg)", color: "var(--pp-google-ink)" }}>

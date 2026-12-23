@@ -74,7 +74,7 @@ export default function SettingsPage({ sb, userId, account, devLinks }: {
   }
 
   return <div>
-    <PageHero eyebrow={<a href="#/profile" className="inline-flex items-center gap-1"><ArrowLeft size={14} /> Profile</a>} title="Settings" subtitle={account} />
+    <PageHero eyebrow={<a href="#/profile" className="-my-2.5 inline-flex min-h-[44px] items-center gap-1 pr-3"><ArrowLeft size={14} /> Profile</a>} title="Settings" subtitle={account} />
     <Sheet>
     <div className="space-y-6">
     <div className="space-y-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">

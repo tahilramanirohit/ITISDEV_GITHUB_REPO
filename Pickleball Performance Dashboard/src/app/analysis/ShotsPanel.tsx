@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import { ArrowLeftRight } from "lucide-react";
 import type { AnalysisResultV1, ShotEvent, ShotType } from "../../lib/analysis/contract";
 import { PUBLIC_SHOT_TYPES, SHOT_TYPES } from "../../lib/analysis/contract";
 import { SHOT_INFO, countByType, courtPlayers, formatClock, shotsByPlayer, shotsOf } from "../../lib/analysis/shotLabels";
 import {
-  ACTION, CHECK, INK, INK_2, INK_3, LINE, LINE_STRONG, ON_ACTION, ON_CHECK, SURFACE, SURFACE_2, TABBAR, WARN, WHITE_DIM,
+  ACTION, CHECK_FILL, INK, INK_2, INK_3, LINE, LINE_STRONG, ON_ACTION, ON_CHECK, SURFACE, SURFACE_2, TABBAR, WARN, WHITE_DIM,
 } from "../theme";
 import { Card, numStyle, pressable } from "../shell/primitives";
+import { BottomSheet } from "../shell/BottomSheet";
+import { PillTrack } from "../shell/PillTrack";
 
 const LIST_LIMIT = 60;
 type Side = "near" | "far";
@@ -86,6 +87,7 @@ export function ShotsPanel({ result, myPlayerId, onWatch, research = false, team
   const mineCount = all.filter((s) => role(s) === "you").length;
   const counts: Record<Filter, number> = { all: all.length, you: mineCount, partner: all.filter((s) => role(s) === "partner").length, them: all.filter((s) => role(s) === "them").length };
   const doubles = players.length >= 4;
+  const filters = (["all", "you", "partner", "them"] as Filter[]).filter((f) => doubles || f !== "partner");
 
   return (
     <Card className="!p-4">
@@ -101,17 +103,17 @@ export function ShotsPanel({ result, myPlayerId, onWatch, research = false, team
         {onWatch ? "Tap a shot to watch it. " : ""}Your team is on the right.
       </p>
 
-      <div role="radiogroup" aria-label="Show shots by" className="mt-3 grid grid-cols-4 gap-1 rounded-full p-1" style={{ background: TABBAR, border: `1px solid ${LINE}` }}>
-        {(["all", "you", "partner", "them"] as Filter[]).filter((f) => doubles || f !== "partner").map((f) => (
+      <PillTrack role="radiogroup" aria-label="Show shots by" activeIndex={filters.indexOf(filter)} className="mt-3 grid grid-cols-4 gap-1 rounded-full p-1" style={{ background: TABBAR, border: `1px solid ${LINE}` }}>
+        {filters.map((f) => (
           <button key={f} type="button" role="radio" aria-checked={filter === f} onClick={() => setFilter(f)}
             aria-label={`${{ all: "All", you: "You", partner: "Partner", them: "Them" }[f]}, ${counts[f]} shot${counts[f] === 1 ? "" : "s"}`}
-            className={`min-h-[40px] rounded-full text-[13px] font-bold ${pressable}`}
-            style={filter === f ? { background: ACTION, color: ON_ACTION } : { color: INK }}>
+            className={`min-h-[40px] rounded-full text-[13px] font-bold ${filter === f ? "pill-on" : ""} ${pressable}`}
+            style={filter === f ? undefined : { color: INK }}>
             {{ all: "All", you: "You", partner: "Partner", them: "Them" }[f]}
             <span className="ml-1 text-[11px] opacity-70">{counts[f]}</span>
           </button>
         ))}
-      </div>
+      </PillTrack>
 
       {filter === "you" && myPlayerId == null && !all.some((s) => s.by_selected_player) ? (
         <p className="mt-4 text-sm" style={{ color: INK }}>Choose which player you are in <strong>“Which player are you?”</strong> above to see your shots.</p>
@@ -127,7 +129,7 @@ export function ShotsPanel({ result, myPlayerId, onWatch, research = false, team
             const bubble = r === "you" ? { background: ACTION, color: ON_ACTION, border: `1px solid ${ACTION}` }
               : r === "partner" ? { background: "color-mix(in srgb, var(--pp-green) 22%, var(--pp-surface))", color: INK, border: `1px solid color-mix(in srgb, var(--pp-green) 40%, transparent)` }
               : { background: SURFACE_2, color: INK, border: `1px solid ${LINE}` };
-            const avatar = r === "you" ? { background: ACTION, color: ON_ACTION } : r === "partner" ? { background: CHECK, color: ON_CHECK } : { background: LINE, color: INK_2 };
+            const avatar = r === "you" ? { background: ACTION, color: ON_ACTION } : r === "partner" ? { background: CHECK_FILL, color: ON_CHECK } : { background: LINE, color: INK_2 };
             const label = name(shot);
             return (
               <li key={`${shot.time_seconds}-${shot.hitter_track_id}`} className="flex flex-col">
@@ -169,9 +171,9 @@ export function ShotsPanel({ result, myPlayerId, onWatch, research = false, team
         </dl>
       </details>
 
-      {editing && createPortal(<TeamsSheet players={players.map((p) => p.player_id)} sideOf={sideOf} myPlayerId={meId} names={names}
+      {editing && <TeamsSheet players={players.map((p) => p.player_id)} sideOf={sideOf} myPlayerId={meId} names={names}
         onMove={(id) => setFixes({ ...fixes, [id]: other(sideOf.get(id) ?? "near") })}
-        onReset={() => setFixes({})} onClose={() => setEditing(false)} />, document.body)}
+        onReset={() => setFixes({})} onClose={() => setEditing(false)} />}
     </Card>
   );
 }
@@ -185,11 +187,6 @@ function TeamsSheet({ players, sideOf, myPlayerId, onMove, onReset, onClose, nam
   const near = players.filter((id) => (sideOf.get(id) ?? "near") === "near");
   const far = players.filter((id) => sideOf.get(id) === "far");
   const even = players.length % 2 === 1 || near.length === far.length;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && even) onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [even, onClose]);
   const column = (title: string, ids: number[]) => (
     <div className="flex flex-1 flex-col gap-1.5 rounded-[14px] p-2.5" style={{ background: TABBAR, border: `1px solid ${LINE}` }}>
       <p className="mb-0.5 text-xs font-extrabold" style={{ color: INK_2 }}>{title}</p>
@@ -207,23 +204,17 @@ function TeamsSheet({ players, sideOf, myPlayerId, onMove, onReset, onClose, nam
     </div>
   );
   return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center" style={{ fontFamily: "var(--font-body)" }}>
-      <button type="button" aria-label="Close teams" className="pp-fade absolute inset-0 cursor-default" style={{ background: "rgba(5,10,7,.6)" }}
-        onClick={() => { if (even) onClose(); }} />
-      <div role="dialog" aria-modal="true" aria-label="Fix teams" className="pp-sheet relative w-full max-w-lg rounded-t-[22px] px-4 pt-4"
-        style={{ background: SURFACE, borderTop: `1px solid ${LINE_STRONG}`, paddingBottom: "max(16px, env(safe-area-inset-bottom))" }}>
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full" style={{ background: LINE_STRONG }} aria-hidden="true" />
+    <BottomSheet label="Fix teams" onClose={onClose} canClose={even}>{(close) => <>
         <p className="text-[17px] font-extrabold" style={{ color: INK }}>Who played with who?</p>
         <p className="mt-0.5 text-[13px]" style={{ color: INK_2 }}>Tap a player to move them. Shots switch sides right away.</p>
         <div className="mt-3 flex gap-2">{column("Near side", near)}{column("Far side", far)}</div>
         {!even && <p role="alert" className="mt-2 text-xs font-bold" style={{ color: WARN }}>Each team needs {players.length / 2} player{players.length === 2 ? "" : "s"}.</p>}
         <div className="mt-3 flex gap-2">
           <button type="button" onClick={onReset} className={`min-h-[48px] rounded-full px-4 text-sm font-bold ${pressable}`} style={{ border: `1px solid ${LINE_STRONG}`, color: INK }}>Reset</button>
-          <button type="button" onClick={onClose} disabled={!even} className={`min-h-[48px] flex-1 rounded-full text-[15px] font-extrabold ${pressable}`}
+          <button type="button" onClick={close} disabled={!even} className={`min-h-[48px] flex-1 rounded-full text-[15px] font-extrabold ${pressable}`}
             style={{ background: ACTION, color: ON_ACTION }}>Done</button>
         </div>
-      </div>
-    </div>
+    </>}</BottomSheet>
   );
 }
 

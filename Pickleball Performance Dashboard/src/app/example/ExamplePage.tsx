@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import {
-  ACCENT, ACCENT_INK, ACTION, CHECK, CREAM, INK, INK_2, INK_3, LINE, ON_ACTION, ON_CHECK, ON_CREAM, SURFACE_2, TABBAR,
+  ACCENT, ACCENT_INK, ACTION, CHECK_FILL, CREAM, INK, INK_2, INK_3, LINE, ON_ACTION, ON_CHECK, ON_CREAM, SURFACE_2, TABBAR,
 } from "../theme";
 import { cardStyle, mascotUrl, numStyle, pressable } from "../shell/primitives";
 
@@ -108,7 +108,7 @@ export default function ExamplePage() {
             const p = PEOPLE[s.who];
             const right = p.team === "us";
             const look = s.who === "sam" ? { background: ACTION, color: ON_ACTION } : s.who === "jo" ? { background: "color-mix(in srgb, var(--pp-green) 22%, var(--pp-surface))", color: INK } : { background: SURFACE_2, color: INK };
-            const av = s.who === "sam" ? { background: ACTION, color: ON_ACTION } : s.who === "jo" ? { background: CHECK, color: ON_CHECK } : { background: LINE, color: INK_2 };
+            const av = s.who === "sam" ? { background: ACTION, color: ON_ACTION } : s.who === "jo" ? { background: CHECK_FILL, color: ON_CHECK } : { background: LINE, color: INK_2 };
             return (
               <li key={s.t} className={`flex ${right ? "justify-end" : "justify-start"}`}>
                 <button type="button" onClick={() => setPicked(s.t)} aria-pressed={picked === s.t}

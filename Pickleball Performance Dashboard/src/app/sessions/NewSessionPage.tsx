@@ -14,6 +14,7 @@ import { listMyBuddies, type BuddyLink } from "../../lib/api/buddy";
 import { matchBuddy, tagBuddiesInGame } from "../../lib/api/gameShares";
 import { ACTION, BORDER, INK, ON_ACTION, SURFACE_2, WHITE, WHITE_DIM, WHITE_SUB } from "../theme";
 import { Chip, HeroProgress, Notice, PageHero, PreferenceSwitch, PrimaryButton, Sheet, cardStyle, fieldStyle, labelClass, labelStyle, pressable } from "../shell/primitives";
+import { PillTrack } from "../shell/PillTrack";
 import { autoSessionTitle, localDate } from "../../lib/coaching/sessionNames";
 import { GoalFields } from "./GoalFields";
 
@@ -61,17 +62,17 @@ function Segmented<T extends string>({ label, options, value, onChange }: {
   options: { value: T; label: string; Icon?: typeof Trophy }[];
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="grid gap-1 rounded-[16px] p-1"
+    <PillTrack role="radiogroup" aria-label={label} radius={12} activeIndex={options.findIndex((o) => o.value === value)} className="grid gap-1 rounded-[16px] p-1"
       style={{ background: SURFACE_2, gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
       {options.map((o) => {
         const on = o.value === value;
         return <button key={o.value} type="button" role="radio" aria-checked={on} onClick={() => onChange(o.value)}
-          className={`flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-[12px] px-1 text-sm font-bold ${pressable}`}
-          style={on ? { background: ACTION, color: ON_ACTION } : { color: INK }}>
+          className={`flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-[12px] px-1 py-1.5 text-sm font-bold ${on ? "pill-on" : ""} ${pressable}`}
+          style={on ? undefined : { color: INK }}>
           {o.Icon && <o.Icon size={18} aria-hidden="true" />}{o.label}
         </button>;
       })}
-    </div>
+    </PillTrack>
   );
 }
 

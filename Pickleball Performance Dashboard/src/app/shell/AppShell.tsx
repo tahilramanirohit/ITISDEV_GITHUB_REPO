@@ -89,7 +89,10 @@ const TABS = [
 function BottomTabs({ badges }: { badges?: TabBadges }) {
   const { pathname } = useLocation();
   const tabs = TABS.filter((t) => t.href !== "#/profile");
-  return (
+  return (<>
+    {/* The page fades out behind the floating bar, so no half lines of text show around it. */}
+    <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 bottom-0 z-20 desktop:hidden"
+      style={{ height: "calc(84px + env(safe-area-inset-bottom))", background: `linear-gradient(to top, ${PAGE_BG} 45%, transparent)` }} />
     <nav aria-label="Main" className="fixed z-30 desktop:hidden"
       style={{ left: "max(14px, env(safe-area-inset-left))", right: "max(14px, env(safe-area-inset-right))",
         bottom: "calc(14px + env(safe-area-inset-bottom))" }}>
@@ -112,7 +115,7 @@ function BottomTabs({ badges }: { badges?: TabBadges }) {
             <li key={tab.href}>
               <a href={tab.href} aria-label={count ? `${tab.label}, ${count} waiting` : tab.label}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-[58px] flex-col items-center justify-center gap-[3px] text-xs ${active ? "font-bold" : "font-semibold"} transition-[color,transform] duration-150 active:scale-[0.94] motion-reduce:transition-none`}
+                className={`flex min-h-[58px] flex-col items-center justify-center gap-[3px] text-xs ${active ? "font-bold" : "font-semibold"} transition-[color,scale] duration-150 ease-out active:scale-[0.94] motion-reduce:transition-none`}
                 style={{ color: active ? ACTION : "#9fb3a6" }}>
                 <span className="relative"><Icon size={24} strokeWidth={active ? 2.4 : 1.9} aria-hidden="true" />
                   <Badge count={count} label="waiting" /></span>
@@ -123,7 +126,7 @@ function BottomTabs({ badges }: { badges?: TabBadges }) {
         })}
       </ul>
     </nav>
-  );
+  </>);
 }
 
 /**

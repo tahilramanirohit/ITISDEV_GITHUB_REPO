@@ -1,4 +1,4 @@
-import { ACCENT_INK, ACTION, CHECK, INK, INK_2, SURFACE, SURFACE_2, WARN } from "../theme";
+import { ACCENT_INK, ACTION, INK, INK_2, SURFACE, SURFACE_2, WARN } from "../theme";
 
 /** A court filmed from behind the baseline: all four corners and both baselines in frame. */
 function GoodAngle() {
@@ -42,7 +42,7 @@ export function BaselineNotice({ exampleHref = "#/example" }: { exampleHref?: st
         </div>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <figure><GoodAngle /><figcaption className="mt-1 text-[11px] font-bold" style={{ color: CHECK }}>✓ Behind the baseline</figcaption></figure>
+        <figure><GoodAngle /><figcaption className="mt-1 text-[11px] font-bold" style={{ color: ACCENT_INK }}>✓ Behind the baseline</figcaption></figure>
         <figure><SideAngle /><figcaption className="mt-1 text-[11px] font-bold" style={{ color: WARN }}>✕ From the side</figcaption></figure>
       </div>
       <p className="rounded-[10px] px-2.5 py-2 text-[13px] leading-snug" style={{ background: SURFACE_2, color: INK }}>
