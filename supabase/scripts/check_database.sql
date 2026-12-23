@@ -71,7 +71,11 @@ checks(n, upd, needs, ok) as (values
   (17, 'pickleproapp_upgrade_17.sql', 'effort rated out of 5',
        exists (select 1 from pg_constraint c where c.conrelid = 'public.recovery_logs'::regclass
                and c.conname = 'recovery_logs_exertion_check' and pg_get_constraintdef(c.oid) like '%5)%'
-               and pg_get_constraintdef(c.oid) not like '%10%'))
+               and pg_get_constraintdef(c.oid) not like '%10%')),
+  (18, 'pickleproapp_upgrade_18.sql', 'practice and competition tracks, quick check-in, goals per track',
+       to_regclass('public.player_goals') is not null
+       and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'sessions' and column_name = 'track')
+       and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'self_assessments' and column_name = 'trouble_skills'))
 )
 select case when n = 0 then 'Base' else n::text end as "#",
        needs as "What the app needs",

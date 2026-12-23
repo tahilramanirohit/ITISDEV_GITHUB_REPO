@@ -3,7 +3,6 @@ import type {
   AnalysisJobRow,
   AnalysisResultRow,
   AnalysisRunSummary,
-  GoalValues,
   ImprovementGoal,
   PerformanceScope,
   PlayFormat,
@@ -141,10 +140,6 @@ export async function createSession(sb: SupabaseClient, input: NewSession): Prom
     return check<SessionRow>(await sb.from("sessions").insert(rest).select("*").single());
   }
   return check<SessionRow>(first);
-}
-
-export async function updateSessionGoals(sb: SupabaseClient, sessionId: string, goals: GoalValues): Promise<SessionRow> {
-  return check<SessionRow>(await sb.from("sessions").update(goals).eq("id", sessionId).select("*").single());
 }
 
 export async function deleteSession(sb: SupabaseClient, bundle: SessionBundle): Promise<void> {

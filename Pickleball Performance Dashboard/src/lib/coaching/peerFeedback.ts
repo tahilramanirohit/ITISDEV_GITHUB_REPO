@@ -38,7 +38,8 @@ export function comparePeer(self: SelfRatings | null | undefined, peer: readonly
     const name = r.author_name;
     const gap = diff == null ? 0 : Math.abs(diff);
     const tone: PeerComparison["tone"] = diff == null ? "none" : diff === 0 ? "agree" : diff < 0 ? "lower" : "higher";
-    const line = diff == null ? `You did not rate this skill for this session`
+    // Games since December 2026 have no self-rating: say what the rating means instead.
+    const line = diff == null ? SKILL_INFO[r.skill].anchors[r.rating - 1]
       : diff === 0 ? "You agree"
       : `${name} rated this ${gap} ${diff < 0 ? "lower" : "higher"} than you`;
     return { skill: r.skill, label: SKILL_INFO[r.skill].label, self: mine, peer: r.rating, diff, line, tone };
@@ -50,30 +51,4 @@ export function peerAuthors(peer: readonly PeerRating[]): { id: string; name: st
   const seen = new Map<string, string>();
   for (const r of peer) if (!seen.has(r.author_id)) seen.set(r.author_id, r.author_name);
   return [...seen].map(([id, name]) => ({ id, name }));
-}
-
-/** Skills a partner rated at least 1 lower than the player did: these become the plan's first focus. */
-export function peerLowerSkills(self: SelfRatings | null | undefined, peer: readonly PeerRating[]): { skill: SelfSkill; by: string; peer: number; self: number }[] {
-  const out: { skill: SelfSkill; by: string; peer: number; self: number }[] = [];
-  for (const r of peer) {
-    const mine = self?.[r.skill];
-    if (mine == null || mine - r.rating < 1) continue;
-    const existing = out.find((o) => o.skill === r.skill);
-    // With two partners, keep the bigger gap.
-    if (!existing) out.push({ skill: r.skill, by: r.author_name, peer: r.rating, self: mine });
-    else if (r.rating < existing.peer) Object.assign(existing, { by: r.author_name, peer: r.rating });
-  }
-  return out.sort((a, b) => (b.self - b.peer) - (a.self - a.peer) || SELF_SKILLS.indexOf(a.skill) - SELF_SKILLS.indexOf(b.skill));
-}
-
-/** The most recent peer rating of each skill, for the "peer" column on Progress. */
-export function latestPeerBySkill(rows: readonly { skill: string; rating: number; updated_at: string }[]): Partial<Record<SelfSkill, number>> {
-  const out: Partial<Record<SelfSkill, number>> = {};
-  const when: Partial<Record<SelfSkill, string>> = {};
-  for (const r of rows) {
-    const skill = r.skill as SelfSkill;
-    if (!SELF_SKILLS.includes(skill)) continue;
-    if (!when[skill] || r.updated_at > when[skill]!) { out[skill] = r.rating; when[skill] = r.updated_at; }
-  }
-  return out;
 }

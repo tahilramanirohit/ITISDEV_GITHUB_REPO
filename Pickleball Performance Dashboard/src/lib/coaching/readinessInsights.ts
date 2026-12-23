@@ -21,34 +21,34 @@ const GOOD_SLEEP_HOURS = 7;
 export type InsightLine = { id: string; label: string; count: number; value: string; better: boolean };
 export type ReadinessInsights = { lines: InsightLine[]; recoveryNote: string | null };
 
-const avg = (values: number[]) => Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10;
+const share = (wins: boolean[]) => Math.round((wins.filter(Boolean).length / wins.length) * 100);
 
-/** Two groups' average rating, shown only when both groups are big enough. */
+/** Two groups' share of games won, in percent, shown only when both groups are big enough. */
 function compare(
   id: string, points: SessionPoint[], journal: Map<string, JournalEntry>,
   test: (e: JournalEntry) => boolean | null, labels: [string, string],
 ): InsightLine[] {
-  const yes: number[] = [];
-  const no: number[] = [];
+  const yes: boolean[] = [];
+  const no: boolean[] = [];
   for (const p of points) {
     const entry = journal.get(p.sessionId);
-    if (p.overall == null || !entry) continue;
+    if (p.matchResult == null || !entry) continue;
     const verdict = test(entry);
-    if (verdict === true) yes.push(p.overall);
-    else if (verdict === false) no.push(p.overall);
+    if (verdict === true) yes.push(p.matchResult === "win");
+    else if (verdict === false) no.push(p.matchResult === "win");
   }
   if (yes.length < MIN_GROUP || no.length < MIN_GROUP) return [];
-  const a = avg(yes);
-  const b = avg(no);
+  const a = share(yes);
+  const b = share(no);
   return [
-    { id: `${id}-yes`, label: labels[0], count: yes.length, value: a.toFixed(1), better: a > b },
-    { id: `${id}-no`, label: labels[1], count: no.length, value: b.toFixed(1), better: b > a },
+    { id: `${id}-yes`, label: labels[0], count: yes.length, value: String(a), better: a > b },
+    { id: `${id}-no`, label: labels[1], count: no.length, value: String(b), better: b > a },
   ];
 }
 
 /**
- * Plain patterns between how a player came into their games and how they
- * rated them. Descriptive only: small groups are hidden, nothing is diagnosed.
+ * Plain patterns between how a player came into their games and whether
+ * they won. Descriptive only: small groups are hidden, nothing is diagnosed.
  * Expects points oldest first.
  */
 export function readinessInsights(points: SessionPoint[], journal: Map<string, JournalEntry>): ReadinessInsights {
@@ -73,8 +73,8 @@ export function readinessInsights(points: SessionPoint[], journal: Map<string, J
   return { lines, recoveryNote };
 }
 
-/** A gap smaller than this (on the 1-5 scale) is too small to call a pattern. */
-export const CLEAR_GAP = 0.3;
+/** A gap in percent of games won smaller than this is too small to call a pattern. */
+export const CLEAR_GAP = 20;
 const HABIT: Record<string, string> = { sleep: "sleep 7 h or more", ready: "you feel ready", warmup: "you warm up" };
 
 /**
@@ -87,11 +87,11 @@ export function insightHeadline(lines: InsightLine[]): string | null {
     const id = yes.id.slice(0, -4);
     const no = lines.find((l) => l.id === `${id}-no`);
     if (!no) continue;
-    const gap = Math.round((Number(yes.value) - Number(no.value)) * 10) / 10;
+    const gap = Number(yes.value) - Number(no.value);
     if (!best || Math.abs(gap) > Math.abs(best.gap)) best = { id, gap };
   }
   if (!best) return null;
   if (Math.abs(best.gap) < CLEAR_GAP) return "No clear pattern yet";
   const habit = HABIT[best.id] ?? best.id;
-  return `You rate ${Math.abs(best.gap).toFixed(1)} ${best.gap > 0 ? "higher" : "lower"} when ${habit}`;
+  return `You win ${best.gap > 0 ? "more" : "less"} often when ${habit}`;
 }

@@ -56,9 +56,9 @@ export default function ExamplePage() {
 
       <h1 className="text-[1.75rem] font-extrabold leading-tight">Sam's progress</h1>
 
-      <section aria-label="Average self rating" className="grid grid-cols-[1fr_auto] items-end gap-2 rounded-[18px] p-4" style={cardStyle}>
+      <section aria-label="Rating from other players" className="grid grid-cols-[1fr_auto] items-end gap-2 rounded-[18px] p-4" style={cardStyle}>
         <div>
-          <p className="text-xs" style={{ color: INK_3 }}>Average self rating</p>
+          <p className="text-xs" style={{ color: INK_3 }}>Rating from other players</p>
           <p className="text-[56px] leading-[0.95]" style={numStyle}>3.5</p>
           <p className="mt-1 text-[13px] font-bold" style={{ color: ACCENT_INK }}>Up from 2.6 in 8 games</p>
         </div>
@@ -128,7 +128,7 @@ export default function ExamplePage() {
       <Tip n={2}><b>Every bubble is a shot.</b> On your own videos, tap one to jump the video to that moment.</Tip>
 
       <p className="text-center text-xs" style={{ color: INK_3 }}>Nothing on this page counts toward your stats.</p>
-      <button type="button" onClick={() => navigate("/new?mode=self")} className={`flex min-h-[52px] w-full items-center justify-center rounded-full text-base font-extrabold ${pressable}`}
+      <button type="button" onClick={() => navigate("/new")} className={`flex min-h-[52px] w-full items-center justify-center rounded-full text-base font-extrabold ${pressable}`}
         style={{ background: ACTION, color: ON_ACTION }}>Log your own game</button>
     </div>
   );

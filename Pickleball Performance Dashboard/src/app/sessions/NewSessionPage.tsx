@@ -1,23 +1,23 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ArrowLeft, Camera, ChevronDown, ClipboardCheck, ChevronRight, Target, Trophy, User, Users } from "lucide-react";
+import { ChevronDown, Target, Trophy, User, Users } from "lucide-react";
 import { createSession, type NewSession } from "../../lib/api/sessions";
 import { friendlyDbError } from "../../lib/api/selfAssessment";
 import { getProfile } from "../../lib/api/profile";
 import {
-  CONTEXT_LABELS, FORMAT_LABELS, SOLO_FORMATS,
-  type MatchResult, type PlayFormat, type ReviewMode, type SessionContext, type SessionKind,
+  FORMAT_LABELS, sessionKind,
+  type MatchResult, type PlayFormat, type SessionContext,
 } from "../../lib/api/types";
 import { saveOtherPlayers, type OtherPlayer } from "../../lib/api/players";
 import { listMyBuddies, type BuddyLink } from "../../lib/api/buddy";
 import { matchBuddy, tagBuddiesInGame } from "../../lib/api/gameShares";
-import { ACTION, BORDER, INK, ON_ACTION, SURFACE_2, WHITE, WHITE_DIM, WHITE_SUB } from "../theme";
-import { Chip, HeroProgress, Notice, PageHero, PreferenceSwitch, PrimaryButton, Sheet, cardStyle, fieldStyle, labelClass, labelStyle, pressable } from "../shell/primitives";
+import { BORDER, INK, SURFACE_2, WHITE, WHITE_SUB } from "../theme";
+import { Chip, Notice, PageHero, PreferenceSwitch, PrimaryButton, Sheet, cardStyle, fieldStyle, labelClass, labelStyle, pressable } from "../shell/primitives";
 import { PillTrack } from "../shell/PillTrack";
+import { parseGameScore } from "../../lib/coaching/scoreParse";
 import { autoSessionTitle, localDate } from "../../lib/coaching/sessionNames";
-import { GoalFields } from "./GoalFields";
-
+import { TRACK_LABELS, TRACKS, type Track } from "../../lib/coaching/tracks";
 
 /** Values from a Buddy "Log this session" link; anything malformed is ignored. */
 export function buddyPreset(params: URLSearchParams): { name: string; date?: string; context?: SessionContext; format?: PlayFormat; requestId?: string } | null {
@@ -37,24 +37,23 @@ export function buddyPreset(params: URLSearchParams): { name: string; date?: str
 }
 const ROUNDS = ["Pool play", "Round of 16", "Quarterfinal", "Semifinal", "Final", "Other"];
 
-const KIND_ICON: Record<SessionKind, typeof Trophy> = { solo: Target, match: Users, tournament: Trophy };
-const KIND_SHORT: Record<SessionKind, string> = { solo: "Solo", match: "Game", tournament: "Tournament" };
-
-/** One tap picks how to review the session and moves on. */
-function ModeCard({ onSelect, icon, title, detail }: { onSelect: () => void; icon: ReactNode; title: string; detail: string }) {
-  return (
-    <button type="button" onClick={onSelect}
-      className={`flex w-full items-center gap-3 rounded-[20px] p-4 text-left ${pressable}`}
-      style={{ ...cardStyle, borderWidth: 2 }}>
-      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full" style={{ background: ACTION, color: ON_ACTION }}>{icon}</span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[17px] font-extrabold" style={{ color: INK }}>{title}</span>
-        <span className="mt-0.5 block text-sm leading-snug" style={{ color: WHITE_DIM }}>{detail}</span>
-      </span>
-      <ChevronRight size={20} aria-hidden="true" style={{ color: WHITE_SUB }} />
-    </button>
-  );
-}
+/** What was played, within each track. Every option keeps the session on its track (see sessionTrack). */
+type Choice = "casual" | "leveling" | "tournament" | "practice_game" | "drill" | "wall" | "machine";
+type Option = { id: Choice; label: string; context: SessionContext; /** Fixed for solo practice; games ask singles or doubles. */ format?: PlayFormat };
+const OPTIONS: Record<Track, Option[]> = {
+  competition: [
+    { id: "casual", label: "Casual game", context: "casual_match" },
+    { id: "leveling", label: "Leveling game", context: "leveling_game" },
+    { id: "tournament", label: "Tournament", context: "tournament" },
+  ],
+  practice: [
+    { id: "practice_game", label: "Practice game", context: "practice" },
+    { id: "drill", label: "Drills", context: "drill", format: "drill_other" },
+    { id: "wall", label: "Wall", context: "practice", format: "wall_practice" },
+    { id: "machine", label: "Ball machine", context: "practice", format: "ball_machine" },
+  ],
+};
+const TRACK_ICON: Record<Track, typeof Trophy> = { competition: Trophy, practice: Target };
 
 /** An either/or choice as one bar of options, with an icon on each when given. */
 function Segmented<T extends string>({ label, options, value, onChange }: {
@@ -90,18 +89,22 @@ function Group({ title, hint, children }: { title: string; hint?: string; childr
 export default function NewSessionPage({ sb, userId, trialNoWorker = false }: { sb: SupabaseClient; userId?: string; trialNoWorker?: boolean }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const preset = params.get("mode");
+  const mode = params.get("mode");
   // "Log this session" from Buddy: the buddy, purpose, format and date arrive in the link.
   const buddy = buddyPreset(params);
-  const [step, setStep] = useState<1 | 2>(preset === "self" || preset === "video" ? 2 : 1);
   // The session is named and timed automatically from when it's logged; the player can rename it later.
   const [startedAt] = useState(() => new Date());
-  const [form, setForm] = useState<NewSession>({
-    title: "", session_date: buddy?.date ?? localDate(startedAt), session_context: buddy?.context ?? "casual_match", play_format: buddy?.format ?? "doubles",
-    performance_scope: "individual", review_mode: preset === "video" ? "video" : "self", notes: null, improvement_goals: [],
-    positioning_rating: null, shot_outcomes_rating: null, shot_technique_rating: null,
-  });
-  const [kind, setKindState] = useState<SessionKind>("match");
+  const [track, setTrack] = useState<Track>(buddy?.context === "practice" ? "practice" : "competition");
+  const [choices, setChoices] = useState<Record<Track, Choice>>({ competition: "casual", practice: "practice_game" });
+  const [court, setCourt] = useState<"singles" | "doubles">(buddy?.format === "singles" ? "singles" : "doubles");
+  /** After saving, open the feedback (default) or go straight to adding a video. */
+  const [thenVideo, setThenVideo] = useState(mode === "video");
+  const [mainGoals, setMainGoals] = useState<NewSession["improvement_goals"]>([]);
+  const [form, setForm] = useState<{ tournament_name: string; tournament_round: string | null; match_result: MatchResult | null; match_score: string; notes: string }>(
+    { tournament_name: "", tournament_round: null, match_result: null, match_score: "", notes: "" });
+  const option = OPTIONS[track].find((o) => o.id === choices[track])!;
+  const play_format: PlayFormat = option.format ?? court;
+  const kind = sessionKind({ session_context: option.context, play_format });
   // In doubles a buddy is your partner; in singles they are your opponent.
   const [partner, setPartner] = useState(buddy && (buddy.format ?? "doubles") === "doubles" ? buddy.name : "");
   const [opponents, setOpponents] = useState([buddy?.format === "singles" ? buddy.name : "", ""]);
@@ -111,59 +114,57 @@ export default function NewSessionPage({ sb, userId, trialNoWorker = false }: { 
   const [buddies, setBuddies] = useState<BuddyLink[]>([]);
   const [shareOff, setShareOff] = useState<Set<string>>(new Set());
   useEffect(() => { listMyBuddies(sb).then((b) => setBuddies(b ?? [])).catch(() => {}); }, [sb]);
-  const named = [...(form.play_format === "doubles" ? [partner] : []), ...opponents.slice(0, form.play_format === "doubles" ? 2 : 1)];
+  const named = [...(play_format === "doubles" ? [partner] : []), ...opponents.slice(0, play_format === "doubles" ? 2 : 1)];
   const buddyMatches = kind === "solo" ? [] : named.map((n) => matchBuddy(n, buddies)).filter((m, i, all): m is { id: string; name: string } =>
     !!m && all.findIndex((x) => x?.id === m.id) === i);
-  const set = <K extends keyof NewSession>(k: K, v: NewSession[K]) => setForm((f) => ({ ...f, [k]: v }));
-  const setKind = (next: SessionKind, format?: PlayFormat | null) => {
-    setKindState(next);
-    setForm((f) => {
-      const court = f.play_format === "singles" || f.play_format === "doubles";
-      if (next === "solo") return { ...f, session_context: "practice", play_format: format && SOLO_FORMATS.includes(format) ? format : "drill_other" };
-      const play_format: PlayFormat = format === "singles" || format === "doubles" ? format : court ? f.play_format : "doubles";
-      return { ...f, play_format, session_context: next === "tournament" ? "tournament" : f.session_context === "tournament" || f.session_context === "drill" ? "casual_match" : f.session_context };
-    });
-  };
+  const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }));
   // Start from what the player told us when they joined; they can still change it.
   useEffect(() => {
     if (!userId) return;
     let active = true;
     getProfile(sb, userId).then((p) => {
       if (!active || !p) return;
+      setMainGoals(p.main_goals ?? []);
+      if (!mode) setThenVideo(p.default_review_mode === "video");
+      // A buddy session keeps the format and track from the link.
+      if (buddy) return;
       // Saved default settings win over the onboarding answers.
-      const format = p.default_play_format ?? (p.usual_format === "singles" || p.usual_format === "doubles" ? p.usual_format : null);
-      setForm((f) => ({
-        ...f,
-        improvement_goals: f.improvement_goals.length ? f.improvement_goals : p.main_goals ?? [],
-        review_mode: preset ? f.review_mode : p.default_review_mode ?? f.review_mode,
-      }));
-      // A buddy session keeps the format and context from the link.
-      if (!buddy) setKind(p.default_session_kind ?? "match", format);
+      const format = p.default_play_format ?? p.usual_format;
+      if (format === "singles" || format === "doubles") setCourt(format);
+      if (p.default_session_kind === "solo") {
+        setTrack("practice");
+        setChoices((c) => ({ ...c, practice: OPTIONS.practice.find((o) => o.format && o.format === format)?.id ?? "drill" }));
+      } else if (p.default_session_kind === "tournament") setChoices((c) => ({ ...c, competition: "tournament" }));
     }).catch(() => {});
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per player
   }, [sb, userId]);
-  const chooseMode = (mode: ReviewMode) => { set("review_mode", mode); setStep(2); };
+  // Wall and ball-machine practice has no court view to analyze.
+  const canFilm = play_format !== "wall_practice" && play_format !== "ball_machine";
   const when = `${startedAt.toLocaleDateString("en-US", { weekday: "long" })} · ${startedAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
 
   async function submit() {
-    if (!form.improvement_goals.length) return setError("Choose at least one thing to improve.");
     setBusy(true);
     setError("");
     try {
-      const title = form.title.trim() || autoSessionTitle(startedAt, kind, form.tournament_name);
-      const { tournament_name, tournament_round, match_result, match_score, ...base } = form;
-      // Tournament name and round only for tournaments; result and score for any game.
-      const tournament = kind === "tournament" ? { tournament_name: tournament_name?.trim() || null, tournament_round: tournament_round || null } : {};
-      const result = kind !== "solo" && (match_result || match_score?.trim()) ? { match_result: match_result ?? null, match_score: match_score?.trim() || null } : {};
-      // A buddy session keeps the date from the link; otherwise play started now.
-      const start = buddy?.date ? {} : { actual_start_at: startedAt.toISOString() };
-      const s = await createSession(sb, { ...base, ...tournament, ...result, ...start, title, notes: form.notes?.trim() || null,
+      const title = autoSessionTitle(startedAt, kind, form.tournament_name);
+      const score = form.match_score.trim() || null;
+      const s = await createSession(sb, {
+        title, session_date: buddy?.date ?? localDate(startedAt), session_context: option.context, play_format,
+        performance_scope: "individual", review_mode: canFilm && thenVideo ? "video" : "self", notes: form.notes.trim() || null,
+        // The player's focus from joining. Skill scores come from other players, never from here.
+        improvement_goals: mainGoals, positioning_rating: null, shot_outcomes_rating: null, shot_technique_rating: null,
+        // Tournament name and round only for tournaments; result and score for any game.
+        ...(kind === "tournament" ? { tournament_name: form.tournament_name.trim() || null, tournament_round: form.tournament_round } : {}),
+        ...(kind !== "solo" && (form.match_result || score) ? { match_result: form.match_result ?? parseGameScore(score ?? "")?.match_result ?? null, match_score: score } : {}),
+        // A buddy session keeps the date from the link; otherwise play started now.
+        ...(buddy?.date ? {} : { actual_start_at: startedAt.toISOString() }),
         // Logged from a buddy session: link it so Progress can count games with buddies.
-        ...(buddy?.requestId ? { buddy_request_id: buddy.requestId } : {}) });
+        ...(buddy?.requestId ? { buddy_request_id: buddy.requestId } : {}),
+      });
       const players: OtherPlayer[] = kind === "solo" ? [] : [
-        ...(form.play_format === "doubles" ? [{ role: "partner" as const, display_name: partner }] : []),
-        ...opponents.slice(0, form.play_format === "doubles" ? 2 : 1).map((name) => ({ role: "opponent" as const, display_name: name })),
+        ...(play_format === "doubles" ? [{ role: "partner" as const, display_name: partner }] : []),
+        ...opponents.slice(0, play_format === "doubles" ? 2 : 1).map((name) => ({ role: "opponent" as const, display_name: name })),
       ];
       if (players.some((p) => p.display_name.trim())) {
         // Names are a convenience: the session is already saved, so a failure here does not block it.
@@ -172,44 +173,31 @@ export default function NewSessionPage({ sb, userId, trialNoWorker = false }: { 
       const shareWith = buddyMatches.filter((m) => !shareOff.has(m.id)).map((m) => m.id);
       // Sharing is a bonus: a failure here never blocks the saved game.
       if (shareWith.length) await tagBuddiesInGame(sb, s.id, shareWith).catch(() => {});
-      navigate(`/sessions/${s.id}`);
+      navigate(`/sessions/${s.id}${canFilm && thenVideo ? "?tab=video" : ""}`);
     } catch (err) {
       setError(friendlyDbError(err instanceof Error ? err.message : String(err)));
       setBusy(false);
     }
   }
 
-  const formats: PlayFormat[] = kind === "solo" ? SOLO_FORMATS : ["singles", "doubles"];
   return (
     <div>
-      <PageHero eyebrow={when} title={step === 1 ? "How do you want to review it?" : "What did you play?"}
-        action={step === 2 ? <button type="button" onClick={() => setStep(1)} className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-[12px] px-3 text-sm font-semibold"
-          style={{ background: "var(--pp-surface)", color: INK, border: "1px solid var(--pp-line)" }}><ArrowLeft size={16} /> Back</button> : undefined}>
-        <HeroProgress value={step / 2} label={`Step ${step} of 2`} />
-      </PageHero>
+      <PageHero eyebrow={when} title="What did you play?" />
       <Sheet>
       <div className="space-y-4 lg:mx-auto lg:max-w-3xl">
+        <Segmented label="Practice or competition" value={track} onChange={setTrack}
+          options={TRACKS.map((t) => ({ value: t, label: TRACK_LABELS[t], Icon: TRACK_ICON[t] }))} />
 
-      {step === 1 && <div className="grid gap-3 lg:grid-cols-2">
-        <ModeCard onSelect={() => chooseMode("self")} icon={<ClipboardCheck size={24} />}
-          title="Rate my own game" detail="Rate your skills and get a practice plan." />
-        <ModeCard onSelect={() => chooseMode("video")} icon={<Camera size={24} />}
-          title="Analyze a video" detail="See where you stood on court. You can rate yourself too." />
-      </div>}
-
-      {step === 2 && <>
-        {form.review_mode === "video" && trialNoWorker && <Notice tone="info">Video analysis is paused on this public trial. You can still create the session and rate yourself.</Notice>}
         <Group title="Type">
-          <Segmented label="Session kind" value={kind} onChange={(k) => setKind(k)}
-            options={(["solo", "match", "tournament"] as SessionKind[]).map((k) => ({ value: k, label: KIND_SHORT[k], Icon: KIND_ICON[k] }))} />
-          <Segmented label="Format" value={form.play_format} onChange={(f) => set("play_format", f)}
-            options={formats.map((f) => ({ value: f, label: FORMAT_LABELS[f], Icon: f === "singles" ? User : f === "doubles" ? Users : undefined }))} />
-          {kind === "solo" && form.review_mode === "video" && form.play_format !== "drill_other" &&
-            <p className="text-xs" style={{ color: WHITE_SUB }}>Wall and ball-machine sessions are rated only; video analysis needs a court view.</p>}
+          <div role="group" aria-label="Type" className="flex flex-wrap gap-2">
+            {OPTIONS[track].map((o) => <Chip key={o.id} selected={option.id === o.id} onClick={() => setChoices((c) => ({ ...c, [track]: o.id }))}>{o.label}</Chip>)}
+          </div>
+          {!option.format && <Segmented label="Format" value={court} onChange={setCourt}
+            options={(["singles", "doubles"] as const).map((f) => ({ value: f, label: FORMAT_LABELS[f], Icon: f === "singles" ? User : Users }))} />}
           {kind === "tournament" && <div className="space-y-2.5 pt-1">
             <div>
               <label className={labelClass} style={labelStyle} htmlFor="tournament-name">Tournament</label>
-              <input id="tournament-name" maxLength={120} value={form.tournament_name ?? ""} onChange={(e) => set("tournament_name", e.target.value)}
+              <input id="tournament-name" maxLength={120} value={form.tournament_name} onChange={(e) => set("tournament_name", e.target.value)}
                 placeholder="e.g. Manila Open 2026" className="w-full rounded-[16px] px-4 py-3 text-base" style={fieldStyle} />
             </div>
             <div>
@@ -224,60 +212,51 @@ export default function NewSessionPage({ sb, userId, trialNoWorker = false }: { 
             options={(["win", "loss"] as MatchResult[]).map((r) => ({ value: r, label: r === "win" ? "Won" : "Lost" }))} />
           <div>
             <label className={labelClass} style={labelStyle} htmlFor="score">Score by game</label>
-            <input id="score" maxLength={40} inputMode="numeric" value={form.match_score ?? ""} onChange={(e) => set("match_score", e.target.value)}
+            <input id="score" maxLength={40} value={form.match_score} onChange={(e) => set("match_score", e.target.value)}
               placeholder="11-7, 9-11, 11-5" className="w-full min-w-0 rounded-[16px] px-4 py-3 text-base" style={fieldStyle} />
           </div>
         </Group>}
 
-        <GoalFields value={form} onChange={(goals) => setForm((current) => ({ ...current, ...goals }))} />
+        {kind !== "solo" && <Group title="Who played" hint="optional">
+          <div className="grid gap-2 sm:grid-cols-2">
+            {play_format === "doubles" && <input aria-label="Partner name" maxLength={80} value={partner} onChange={(e) => setPartner(e.target.value)}
+              placeholder="Partner" className="w-full rounded-[16px] px-4 py-3 text-base sm:col-span-2" style={fieldStyle} />}
+            {opponents.slice(0, play_format === "doubles" ? 2 : 1).map((name, i) => <input key={i} aria-label={`Opponent ${i + 1} name`} maxLength={80} value={name}
+              onChange={(e) => setOpponents((o) => o.map((v, j) => j === i ? e.target.value : v))}
+              placeholder={play_format === "doubles" ? `Opponent ${i + 1}` : "Opponent"} className="w-full rounded-[16px] px-4 py-3 text-base" style={fieldStyle} />)}
+          </div>
+          {buddyMatches.length > 0 && <div className="rounded-[16px] px-4" style={{ background: WHITE, border: `1px solid ${BORDER}` }}>
+            {buddyMatches.map((m) => <PreferenceSwitch key={m.id} label={`Share this game with ${m.name}`}
+              detail={`${m.name.split(" ")[0]} is your buddy. They'll be asked to add it, with any video and analysis, to their Sessions.`}
+              checked={!shareOff.has(m.id)} onChange={() => setShareOff((s) => { const n = new Set(s); if (n.has(m.id)) n.delete(m.id); else n.add(m.id); return n; })} />)}
+          </div>}
+          <p className="text-sm" style={{ color: WHITE_SUB }}>Names stay private to you.</p>
+        </Group>}
 
         <details className="group rounded-[20px]" style={{ ...cardStyle, borderStyle: "dashed" }}>
           <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-2 px-4 text-base font-extrabold" style={{ color: INK }}>
-            More details
-            <span className="flex items-center gap-1 text-sm font-semibold" style={{ color: WHITE_SUB }}>
-              {kind === "solo" ? "Practice type, notes" : "Players, setting, notes"}
+            Notes
+            <span className="flex items-center gap-1 text-sm font-semibold" style={{ color: WHITE_SUB }}>optional
               <ChevronDown size={16} aria-hidden="true" className="transition-transform group-open:rotate-180 motion-reduce:transition-none" /></span>
           </summary>
-          <div className="space-y-4 px-4 pb-4">
-            {kind !== "solo" && <section className="space-y-2">
-              <p className={labelClass} style={labelStyle}>Who played</p>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {form.play_format === "doubles" && <input aria-label="Partner name" maxLength={80} value={partner} onChange={(e) => setPartner(e.target.value)}
-                  placeholder="Partner" className="w-full rounded-[16px] px-4 py-3 text-base sm:col-span-2" style={fieldStyle} />}
-                {opponents.slice(0, form.play_format === "doubles" ? 2 : 1).map((name, i) => <input key={i} aria-label={`Opponent ${i + 1} name`} maxLength={80} value={name}
-                  onChange={(e) => setOpponents((o) => o.map((v, j) => j === i ? e.target.value : v))}
-                  placeholder={form.play_format === "doubles" ? `Opponent ${i + 1}` : "Opponent"} className="w-full rounded-[16px] px-4 py-3 text-base" style={fieldStyle} />)}
-              </div>
-              {buddyMatches.length > 0 && <div className="rounded-[16px] px-4" style={{ background: WHITE, border: `1px solid ${BORDER}` }}>
-                {buddyMatches.map((m) => <PreferenceSwitch key={m.id} label={`Share this game with ${m.name}`}
-                  detail={`${m.name.split(" ")[0]} is your buddy. They'll be asked to add it, with any video and analysis, to their Sessions.`}
-                  checked={!shareOff.has(m.id)} onChange={() => setShareOff((s) => { const n = new Set(s); if (n.has(m.id)) n.delete(m.id); else n.add(m.id); return n; })} />)}
-              </div>}
-              <p className="text-sm" style={{ color: WHITE_SUB }}>Names stay private to you.</p>
-            </section>}
-            {kind !== "tournament" && <section className="space-y-2">
-              <p className={labelClass} style={labelStyle}>{kind === "solo" ? "Type of practice" : "Setting"}</p>
-              <div className="flex flex-wrap gap-2">
-                {(kind === "solo" ? ["practice", "drill"] : ["casual_match", "leveling_game", "practice"] as SessionContext[]).map((c) =>
-                  <Chip key={c} selected={form.session_context === c} onClick={() => set("session_context", c as SessionContext)}>{CONTEXT_LABELS[c as SessionContext]}</Chip>)}
-              </div>
-            </section>}
-            <div>
-              <label className={labelClass} style={labelStyle} htmlFor="notes">Notes</label>
-              <textarea id="notes" rows={2} maxLength={2000} value={form.notes ?? ""} onChange={(e) => set("notes", e.target.value)}
-                placeholder="Where you played, anything to remember" className="w-full rounded-[16px] px-4 py-3 text-base" style={fieldStyle} />
-            </div>
+          <div className="px-4 pb-4">
+            <textarea aria-label="Notes" rows={2} maxLength={2000} value={form.notes} onChange={(e) => set("notes", e.target.value)}
+              placeholder="Where you played, anything to remember" className="w-full rounded-[16px] px-4 py-3 text-base" style={fieldStyle} />
           </div>
         </details>
+
+        {canFilm && <div className="rounded-[20px] px-4" style={cardStyle}>
+          <PreferenceSwitch label="Add a video next" detail={trialNoWorker ? "Video analysis is paused on this public trial." : "Or add one later from the game."}
+            checked={thenVideo} onChange={() => setThenVideo(!thenVideo)} />
+        </div>}
 
         {error && <Notice tone="error">{error}</Notice>}
         <div className="sticky bottom-24 z-10 lg:static">
           <PrimaryButton type="button" className="w-full" disabled={busy} onClick={() => void submit()}>
-            {busy ? "Creating…" : form.review_mode === "self" ? "Start rating" : "Continue to video upload"}
+            {busy ? "Saving…" : canFilm && thenVideo ? "Save and add video" : "Save and get feedback"}
           </PrimaryButton>
         </div>
         <p className="text-center text-xs" style={{ color: WHITE_SUB }}>Named "{autoSessionTitle(startedAt, kind, form.tournament_name)}" automatically. You can rename it later.</p>
-      </>}
       </div>
       </Sheet>
     </div>

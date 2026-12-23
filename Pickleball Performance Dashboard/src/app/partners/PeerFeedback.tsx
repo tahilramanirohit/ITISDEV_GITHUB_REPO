@@ -20,9 +20,9 @@ function Avatar({ name }: { name: string }) {
 }
 
 /** A 1-5 rating as a short bar, so "You 4" and "Kyle 2" read at a glance. */
-function RatingBar({ who, value, color }: { who: string; value: number | null; color: string }) {
-  return <div className="grid grid-cols-[3.5rem_1fr_1.5rem] items-center gap-2 text-xs" style={{ color: INK_2 }}>
-    <span className="truncate">{who}</span>
+function RatingBar({ who, value, color, hideName = false }: { who: string; value: number | null; color: string; /** The card already names the only rater. */ hideName?: boolean }) {
+  return <div className={`grid items-center gap-2 text-xs ${hideName ? "grid-cols-[1fr_1.5rem]" : "grid-cols-[3.5rem_1fr_1.5rem]"}`} style={{ color: INK_2 }}>
+    {hideName ? null : <span className="truncate">{who}</span>}
     <span className="h-2.5 overflow-hidden rounded-full" style={{ background: SURFACE_2 }}>
       <span className="block h-full rounded-full" style={{ width: `${((value ?? 0) / 5) * 100}%`, background: color }} /></span>
     <span className="text-right text-sm" style={{ ...numStyle, color: INK }}>{value ?? "–"}</span>
@@ -92,8 +92,8 @@ function AskSheet({ partners, shares, goalSkills, hasVideo, initialPartner, sess
           {order.map((s) => <Chip key={s} selected={skills.includes(s)} disabled={full && !skills.includes(s)} onClick={() => toggle(s)}>{SKILL_INFO[s].label}</Chip>)}
         </div>
         <div className="mt-4 rounded-[20px] px-4" style={{ ...cardStyle, background: SURFACE_2 }}>
-          {hasVideo ? <PreferenceSwitch label="Share the video" detail="Your ratings, journal and plan stay private." checked={withVideo} onChange={() => setWithVideo(!withVideo)} disabled={busy} />
-          : <p className="py-4 text-base" style={{ color: INK_2 }}>Ratings only. Your ratings, journal and plan stay private.</p>}
+          {hasVideo ? <PreferenceSwitch label="Share the video" detail="Your check-in, journal and plan stay private." checked={withVideo} onChange={() => setWithVideo(!withVideo)} disabled={busy} />
+          : <p className="py-4 text-base" style={{ color: INK_2 }}>Ratings only. Your check-in, journal and plan stay private.</p>}
         </div>
         {error && <div className="mt-2"><Notice tone="error">{error}</Notice></div>}
         <button type="button" disabled={busy || !partnerId || nothingToDo} onClick={() => void send(close)}
@@ -211,12 +211,12 @@ export function PeerFeedback({ sb, sessionId, hasVideo, selfRatings, peerRatings
             <Avatar name={a.name} />
             <h3 className="min-w-0 text-[15px] font-extrabold" style={{ color: INK }}>Feedback from {a.name}</h3>
           </div>
-          {rows.length > 0 && <ul className="mt-3 space-y-3" aria-label={`You vs ${a.name}`}>
+          {rows.length > 0 && <ul className="mt-3 space-y-3" aria-label={`${a.name}'s ratings`}>
             {rows.map((r) => <li key={r.skill}>
               <p className="text-sm font-bold" style={{ color: INK }}>{r.label}</p>
               <div className="mt-1 space-y-1">
-                <RatingBar who="You" value={r.self} color={INK_3} />
-                <RatingBar who={a.name} value={r.peer} color={ACCENT} />
+                {r.self != null && <RatingBar who="You" value={r.self} color={INK_3} />}
+                <RatingBar who={a.name} value={r.peer} color={ACCENT} hideName={r.self == null} />
               </div>
               <p className="mt-1 text-xs font-bold" style={{ color: r.tone === "lower" ? WARN : r.tone === "agree" ? CHECK : INK_2 }}>{r.line}</p>
             </li>)}
@@ -268,7 +268,7 @@ export function PeerFeedback({ sb, sessionId, hasVideo, selfRatings, peerRatings
           <img src={mascotUrl} alt="" aria-hidden="true" className="h-12 w-9 shrink-0 object-contain" />
           <div className="min-w-0 flex-1">
             <h3 className="text-[15px] font-extrabold" style={{ color: INK }}>Get a partner's view</h3>
-            <p className="mt-0.5 text-[13px]" style={{ color: INK_2 }}>Ask someone you trust to rate a skill{hasVideo ? " and leave notes on the video" : ""}. Your own ratings, journal and plan stay private.</p>
+            <p className="mt-0.5 text-[13px]" style={{ color: INK_2 }}>Ask someone you trust to rate a skill{hasVideo ? " and leave notes on the video" : ""}. Your check-in, journal and plan stay private.</p>
           </div>
         </div>
         {error && <div className="mt-3"><Notice tone="warn">{error}</Notice></div>}

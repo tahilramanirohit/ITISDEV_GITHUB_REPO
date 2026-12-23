@@ -1,20 +1,22 @@
 /**
- * The brine jar on Progress. Pickle grows one size when a rated session beats the one
+ * The brine jar on Progress. Pickle grows one size when a session other players rated beats the one
  * before (as in pickleGrowth), and the jar adds a second way to grow: every session fills
- * it with brine (rating it, filming it, ticking plan steps), and a full jar grows Pickle
+ * it with brine (checking in, filming it, ticking plan steps), and a full jar grows Pickle
  * one size and starts empty again. A rough game shrinks Pickle but never drains the jar.
  */
 import { PICKLE_SIZES, SAME_WITHIN, START_SIZE, scaleFor, type GrowthStep } from "./pickleGrowth";
 import { weekStart } from "./sessionWeeks";
 
 /** Brine (percent of a jar) each thing adds. */
-export const BRINE = { rated: 20, video: 30, planStep: 5 } as const;
+export const BRINE = { checkin: 20, video: 30, planStep: 5 } as const;
 /** Plan steps count up to this many per session (3 × 5% = the 15% quest). */
 export const PLAN_STEPS_COUNTED = 3;
 
 export type JarSession = {
   date: string;
-  /** Average self-rating, or null when the session isn't rated. */
+  /** The check-in is done. */
+  checkedIn: boolean;
+  /** Average rating from other players, or null when nobody rated it. */
   overall: number | null;
   /** The video for this session was analyzed. */
   analyzed: boolean;
@@ -41,13 +43,13 @@ export type PickleJar = {
 
 const clamp = (n: number) => Math.max(1, Math.min(PICKLE_SIZES.length, n));
 export const brineFor = (s: JarSession) =>
-  (s.overall != null ? BRINE.rated : 0) + (s.analyzed ? BRINE.video : 0) + Math.min(s.planSteps, PLAN_STEPS_COUNTED) * BRINE.planStep;
+  (s.checkedIn ? BRINE.checkin : 0) + (s.analyzed ? BRINE.video : 0) + Math.min(s.planSteps, PLAN_STEPS_COUNTED) * BRINE.planStep;
 
 /** Pickle's size and jar from the sessions, oldest first. Ratings compare as in pickleGrowth. */
-export function pickleJar(sessions: readonly JarSession[], baseline: number | null = null): PickleJar {
+export function pickleJar(sessions: readonly JarSession[]): PickleJar {
   const max = PICKLE_SIZES.length;
   let size = START_SIZE, brine = 0, previousSize = START_SIZE, previousBrine = 0;
-  let before = baseline;
+  let before: number | null = null;
   let last: JarEvent | null = null;
   for (const s of sessions) {
     previousSize = size;
@@ -77,7 +79,7 @@ export function pickleJar(sessions: readonly JarSession[], baseline: number | nu
   };
 }
 
-export type Quest = { id: "rate" | "video" | "plan"; brine: number; done: boolean; progress?: { now: number; of: number } };
+export type Quest = { id: "checkin" | "video" | "plan"; brine: number; done: boolean; progress?: { now: number; of: number } };
 
 /** This week's three quests, from sessions dated this week (Monday to Sunday). */
 export function weeklyQuests(sessions: readonly JarSession[], today: string): Quest[] {
@@ -85,7 +87,7 @@ export function weeklyQuests(sessions: readonly JarSession[], today: string): Qu
   const thisWeek = sessions.filter((s) => weekStart(s.date) === week);
   const steps = Math.min(PLAN_STEPS_COUNTED, thisWeek.reduce((n, s) => n + s.planSteps, 0));
   return [
-    { id: "rate", brine: BRINE.rated, done: thisWeek.some((s) => s.overall != null) },
+    { id: "checkin", brine: BRINE.checkin, done: thisWeek.some((s) => s.checkedIn) },
     { id: "video", brine: BRINE.video, done: thisWeek.some((s) => s.analyzed) },
     { id: "plan", brine: BRINE.planStep * PLAN_STEPS_COUNTED, done: steps >= PLAN_STEPS_COUNTED, progress: { now: steps, of: PLAN_STEPS_COUNTED } },
   ];

@@ -77,7 +77,7 @@ describe("ResultView", () => {
     const onRate = vi.fn();
     render(<ResultView result={parseAnalysisResult(result)} videoUrl={null} onRateSession={onRate} />);
     expect(screen.getByText(/No practice plan from this video\./)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Rate this session" }));
+    fireEvent.click(screen.getByRole("button", { name: "See game feedback" }));
     expect(onRate).toHaveBeenCalled();
     expect(screen.getByRole("button", { name: /^Play video review/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Hear full plan/ })).toBeNull();

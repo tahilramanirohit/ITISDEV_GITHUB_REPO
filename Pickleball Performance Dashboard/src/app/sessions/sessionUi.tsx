@@ -7,7 +7,6 @@ import { listSelfAssessments, type SelfAssessment } from "../../lib/api/selfAsse
 import { initials, listAllOtherPlayers, type OtherPlayer } from "../../lib/api/players";
 import { FORMAT_LABELS, KIND_LABELS, sessionKind, type SessionRow } from "../../lib/api/types";
 import { deriveAnalysisState, STATE_LABELS, type AnalysisUiState } from "../../lib/analysis/state";
-import { buildSelfReport } from "../../lib/coaching/selfAssessment";
 import { startTimeLabel } from "../../lib/coaching/sessionNames";
 import { BLUE, BLUE_BG, BORDER, INK, NUM_FONT, ORANGE, ROSE, SUCCESS, WHITE, WHITE_DIM, WHITE_SUB, YELLOW_BG, alpha } from "../theme";
 
@@ -48,9 +47,7 @@ const STATE_TONE: Record<AnalysisUiState, string> = {
 /** A session's status. `done` means nothing is waiting on the player, so the list stays quiet. */
 export function sessionStatus(item: SessionListItem, assessment: SelfAssessment | undefined): { text: string; color: string; done: boolean } {
   if (reviewMode(item.session) === "self" && !item.video) {
-    if (!assessment) return { text: "Rate yourself", color: ORANGE, done: false };
-    const report = buildSelfReport({ ratings: assessment.ratings, goals: item.session.improvement_goals ?? [], playFormat: item.session.play_format });
-    return report.available ? { text: "Plan ready", color: SUCCESS, done: true } : { text: "Finish rating", color: ORANGE, done: false };
+    return assessment ? { text: "Checked in", color: SUCCESS, done: true } : { text: "Check in", color: ORANGE, done: false };
   }
   const state = deriveAnalysisState({ video: item.video, job: item.job, result: item.result });
   // A limited result is finished too: no "Limited result" badge on the row (team request, 22 Nov).
@@ -143,7 +140,7 @@ export function EmptySessions() {
   return (
     <div className="rounded-[14px] border-2 border-dashed p-6 text-center" style={{ borderColor: BORDER, background: WHITE }}>
       <p className="text-base font-bold" style={{ color: INK }}>No sessions yet</p>
-      <p className="mt-1 text-sm" style={{ color: WHITE_DIM }}>Log your first game. Rating yourself takes about two minutes, no video needed.</p>
+      <p className="mt-1 text-sm" style={{ color: WHITE_DIM }}>Log your first game and get feedback right away. No video needed.</p>
       <a href="#/new" className="mt-4 inline-flex min-h-[44px] items-center rounded-[12px] px-6 text-sm font-bold" style={{ background: "var(--pp-strong)", color: "var(--pp-on-strong)" }}>
         Log a session
       </a>

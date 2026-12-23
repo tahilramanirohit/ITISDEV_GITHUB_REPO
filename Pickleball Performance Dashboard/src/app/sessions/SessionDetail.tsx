@@ -5,9 +5,9 @@ import { ArrowDown, ArrowLeft, Copy, Pencil, RefreshCw, Trash2, Upload } from "l
 import { startTimeLabel } from "../../lib/coaching/sessionNames";
 import {
   deleteSession, finalizeUpload, findPreviousCoachableResult, getSessionBundle, listAnalysisRuns, registerVideo, removeVideo, requestReanalysis, setRawVideoKeep, signedVideoUrl,
-  updateSessionDetails, updateSessionGoals, type SessionBundle,
+  updateSessionDetails, type SessionBundle,
 } from "../../lib/api/sessions";
-import { CONTEXT_LABELS, FORMAT_LABELS, GOAL_LABELS, KIND_LABELS, sessionKind, type AnalysisRunSummary, type GoalValues, type ImprovementGoal, type SessionRow } from "../../lib/api/types";
+import { CONTEXT_LABELS, FORMAT_LABELS, KIND_LABELS, sessionKind, type AnalysisRunSummary, type ImprovementGoal, type SessionRow } from "../../lib/api/types";
 import { ContractError, parseAnalysisResult } from "../../lib/analysis/contract";
 import { analysisProgress, deriveAnalysisState, failureHelp, shouldPoll, stateDescription, STATE_LABELS, type LocalUpload } from "../../lib/analysis/state";
 import { config } from "../../lib/config";
@@ -19,7 +19,7 @@ import {
 } from "../../lib/upload/limits";
 import { initials, listOtherPlayers, saveOtherPlayers, shortId, type OtherPlayer } from "../../lib/api/players";
 import { hasUploadConsent, loadCapture, recordUploadConsent, type Capture } from "../../lib/api/capture";
-import { getSelfAssessment } from "../../lib/api/selfAssessment";
+import { getSelfAssessment, type SelfAssessment } from "../../lib/api/selfAssessment";
 import { GamePhases, type Phase } from "./GamePhases";
 import type { CaptureStep } from "./CapturePanel";
 import { BaselineNotice } from "./BaselineNotice";
@@ -27,22 +27,22 @@ import { ACCENT_INK, BLUE_SKY, BORDER, DISPLAY_FONT, INK, ORANGE, WHITE_DIM, WHI
 import { Card, Chip, Notice, PreferenceSwitch, Sheet, fieldStyle, numStyle, pressable } from "../shell/primitives";
 import { addBuddyGameVideo, buddyVideoErrorText, getBuddyGameVideo, setBuddyCanUse, type BuddyGameVideo } from "../../lib/api/buddyVideo";
 import { FlatRow, FlatTitle } from "../shell/flat";
-import { SelfAssessmentPanel } from "../selfAssessment/SelfAssessmentPanel";
 import { AnalysisParamsForm, PlayersOnCourtToggle, ProgressBar, defaultPlayersOnCourt, type AnalysisParams, type PlayersOnCourt } from "../analysis/AnalysisStatus";
 import { CourtCorrection } from "../analysis/CourtCorrection";
 import { analysisJobParams, updatedJobParams, type CourtConfirmation } from "../../lib/analysis/courtReview";
 import { ResultView } from "../analysis/ResultView";
 import type { PreviousSession } from "../analysis/CoachingPanel";
-import { GoalFields } from "./GoalFields";
 import { CapturePanel } from "./CapturePanel";
 import { PeerFeedback } from "../partners/PeerFeedback";
 import { listPeerRatings } from "../../lib/api/partners";
 import { listMyRequests } from "../../lib/api/buddy";
 import { useDataUse } from "../onboarding/DataUse";
-import { getProfile, saveMainGoals } from "../../lib/api/profile";
-import { goalTargets } from "../../lib/coaching/goals";
+import { saveMainGoals } from "../../lib/api/profile";
+import { startSkills } from "../../lib/coaching/goals";
+import { sessionTrack, TRACK_LABELS } from "../../lib/coaching/tracks";
+import { gameFeedback, loadFeedbackContext, type FeedbackContext } from "../selfAssessment/gameFeedback";
+import { GameFeedbackView } from "../selfAssessment/GameFeedbackView";
 import type { PeerRating } from "../../lib/coaching/peerFeedback";
-import type { SelfRatings, SelfSkill } from "../../lib/coaching/selfAssessment";
 import type { JumpRequest } from "../analysis/VideoOverlayPlayer";
 import { PeerNotes } from "../partners/PeerNotes";
 import { RecoveryCard, useInjury } from "../recovery/RecoveryCard";
@@ -76,7 +76,6 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
   const [busy, setBusy] = useState(false);
   const [previous, setPrevious] = useState<PreviousSession | null>(null);
   const [runHistory, setRunHistory] = useState<AnalysisRunSummary[]>([]);
-  const [goalDraft, setGoalDraft] = useState<GoalValues | null>(null);
   const [detailsDraft, setDetailsDraft] = useState<{
     title: string; session_date: string; tournament_name: string; tournament_round: string;
     match_result: "win" | "loss" | null; match_score: string; partner: string; opponents: string[];
@@ -100,7 +99,7 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
   const [players, setPlayers] = useState<OtherPlayer[]>([]);
   // Pre-game / In-game / Post-game progress. Optional: on older databases the strip just shows no ticks.
   const [capture, setCapture] = useState<Capture | null>(null);
-  const [rated, setRated] = useState(false);
+  const [context, setContext] = useState<FeedbackContext | null>(null);
   const [phasesLoaded, setPhasesLoaded] = useState(false);
   const [journalStep, setJournalStep] = useState<CaptureStep>(0);
   const uploadRef = useRef<UploadHandle | null>(null);
@@ -118,10 +117,10 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
     }
   }, [sb, sessionId]);
   useEffect(() => {
-    if (bundle !== undefined && (tab || phasesLoaded)) return setSlow(false);
+    if (bundle !== undefined && ((tab && tab !== "plan") || (phasesLoaded && context))) return setSlow(false);
     const timer = window.setTimeout(() => setSlow(true), 10_000);
     return () => window.clearTimeout(timer);
-  }, [bundle, tab, phasesLoaded]);
+  }, [bundle, tab, phasesLoaded, context]);
 
   useEffect(() => { void load(); }, [load]);
   // A game from a buddy session: who uploads, and the other player's video to add (update 15).
@@ -133,10 +132,9 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
     return () => { active = false; };
   }, [sb, sessionId, loadedVideoId]);
 
-  // Peer feedback (WP5): partners' ratings and the player's goal skills. Their own ratings come with the phases below.
+  // Peer feedback (WP5): partners' ratings and the player's goal skills. The check-in comes with the phases below.
   const [peerRatings, setPeerRatings] = useState<PeerRating[]>([]);
-  const [selfRatings, setSelfRatings] = useState<SelfRatings | null>(null);
-  const [goalSkills, setGoalSkills] = useState<SelfSkill[]>([]);
+  const [checkIn, setCheckIn] = useState<SelfAssessment | null>(null);
   const [myName, setMyName] = useState<string | null>(null);
   const [mainGoals, setMainGoals] = useState<ImprovementGoal[] | null>(null);
   // "?t=15" (from a Home moment chip) opens the video at that second.
@@ -148,12 +146,13 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
     // Each part is optional: before the partner updates, the session page works without them.
     void Promise.all([
       listPeerRatings(sb, sessionId).catch(() => []),
-      getProfile(sb, userId).catch(() => null),
-    ]).then(([peer, profile]) => {
+      loadFeedbackContext(sb, userId),
+    ]).then(([peer, loaded]) => {
+      const { profile } = loaded;
       setPeerRatings(peer);
+      setContext(loaded);
       setMyName(profile?.display_name ?? null);
       setMainGoals(profile ? profile.main_goals ?? [] : null);
-      setGoalSkills(goalTargets(profile?.baseline_ratings, profile?.main_goals ?? []).map((g) => g.skill));
     });
   }, [sb, sessionId, userId]);
   useEffect(loadFeedback, [loadFeedback]);
@@ -191,7 +190,7 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
     void Promise.all([
       loadCapture(sb, sessionId).catch(() => null),
       getSelfAssessment(sb, sessionId).catch(() => null),
-    ]).then(([c, a]) => { setCapture(c); setRated(!!a); setSelfRatings(a?.ratings ?? null); setPhasesLoaded(true); });
+    ]).then(([c, a]) => { setCapture(c); setCheckIn(a); setPhasesLoaded(true); });
   }, [sb, sessionId]);
   useEffect(loadPhases, [loadPhases]);
   useEffect(() => setJournalStep(0), [sessionId]);
@@ -218,6 +217,14 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
     const id = window.setInterval(() => void load(), POLL_MS);
     return () => window.clearInterval(id);
   }, [state, load]);
+
+  // "?ask=…" (from Progress or Players) goes straight to asking for a rating.
+  const wantsAsk = tab === "video" && searchParams.has("ask");
+  useEffect(() => {
+    if (!wantsAsk || !bundle) return;
+    const timer = window.setTimeout(() => document.getElementById("peer-feedback")?.scrollIntoView({ block: "start" }), 300);
+    return () => window.clearTimeout(timer);
+  }, [wantsAsk, !bundle]); // eslint-disable-line react-hooks/exhaustive-deps -- once the game has loaded
 
   const uploadedPath = bundle?.video?.upload_status === "uploaded" && !bundle.video.raw_video_deleted_at
     && !bundle.video.raw_video_deleting_at ? bundle.video.storage_path : null;
@@ -345,7 +352,7 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
     }
   }
 
-  if (bundle === undefined || (bundle && !tab && !phasesLoaded && !slow)) {
+  if (bundle === undefined || (bundle && (!tab || tab === "plan") && (!phasesLoaded || !context) && !slow)) {
     const retry = () => { setLoadError(""); setSlow(false); void load(); };
     if (loadError || slow) {
       return <div className="space-y-4">
@@ -375,8 +382,9 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
   const jobPlayers: PlayersOnCourt | null = savedPlayers === 2 || savedPlayers === 4 ? savedPlayers : null;
   const courtCount: PlayersOnCourt = playersOnCourt ?? jobPlayers ?? defaultPlayersOnCourt(session.play_format);
   const selfMode = (session.review_mode ?? "video") === "self";
-  // A rated game opens on its takeaway; a video session without ratings opens on its video.
-  const activeTab: DetailTab = tab ?? (rated || (selfMode && !video) ? "plan" : "video");
+  const track = sessionTrack(session);
+  // Every game opens on its feedback; the video, players and journal are one tap away.
+  const activeTab: DetailTab = tab ?? "plan";
   activeTabRef.current = activeTab;
   const phase: Phase | null = activeTab === "plan" ? "in" : activeTab === "journal" ? (journalStep === 0 ? "pre" : "post") : null;
   const openPhase = (p: Phase) => {
@@ -384,6 +392,11 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
     else { setJournalStep(p === "pre" ? 0 : 1); setTab("journal"); }
   };
   const recovery = capture?.recovery ? { soreness: capture.recovery.soreness, exertion: capture.recovery.exertion } : null;
+  const shared: FeedbackContext = context ?? { profile: null, trackRatings: [], goals: [] };
+  const feedback = gameFeedback({ session, context: shared, ratings: peerRatings, checkIn, result: parsed?.ok ? parsed.result : null, recovery, injured: !!injury.open });
+  // Skills to offer first when asking for a rating: this track's goals, then where the player started.
+  const goalSkills = [...new Set([...shared.goals.flatMap((g) => g.status === "active" && g.track === track && g.skill ? [g.skill] : []),
+    ...feedback.focus.map((f) => f.skill), ...startSkills(shared.profile?.baseline_ratings, shared.profile?.main_goals ?? [])])];
   const loggingOnly = session.play_format === "wall_practice" || session.play_format === "ball_machine";
   const canChangeVideo = !loggingOnly && (state === "not_uploaded" || state === "upload_incomplete");
   /** In a buddy game the player who was asked adds the asker's video instead of uploading (update 15). */
@@ -649,7 +662,7 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
 
   const partners = players.filter((p) => p.role === "partner").map((p) => p.display_name);
   const opponents = players.filter((p) => p.role === "opponent").map((p) => p.display_name);
-  const phasesDone = { pre: !!capture?.checkin, in: rated, post: !!(capture?.recovery || capture?.reflection) };
+  const phasesDone = { pre: !!capture?.checkin, in: !!checkIn, post: !!(capture?.recovery || capture?.reflection) };
   const allDone = phasesDone.pre && phasesDone.in && phasesDone.post;
   const checklist = <GamePhases current={phase} onOpen={openPhase} done={phasesDone} />;
   const resultBlock = <div>
@@ -670,7 +683,7 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
             <button type="button" aria-label="Rename session" onClick={() => { openDetails(); setTab("players"); window.setTimeout(() => document.getElementById("edit-details")?.scrollIntoView({ behavior: "smooth", block: "start" }), 100); }}
                 className={`grid h-11 w-11 place-items-center rounded-full ${pressable}`} style={{ color: ACCENT_INK }}><Pencil size={18} aria-hidden="true" /></button>
             <button type="button" title="Delete session" aria-label="Delete session" disabled={busy || state === "uploading" || state === "processing"}
-            onClick={() => { if (window.confirm("Delete this session, its ratings, video and results?")) void run(async () => { await deleteSession(sb, bundle); navigate("/sessions"); }); }}
+            onClick={() => { if (window.confirm("Delete this session with its check-in, ratings, video and results?")) void run(async () => { await deleteSession(sb, bundle); navigate("/sessions"); }); }}
             className={`grid h-11 w-11 place-items-center rounded-full ${pressable}`} style={{ color: WHITE_DIM }}>
             <Trash2 size={18} aria-hidden="true" />
           </button>
@@ -685,40 +698,20 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
 
       {activeTab === "plan" && <div className="space-y-7">
         {injury.open && <RecoveryCard sb={sb} injury={injury.open} onChanged={() => void injury.reload()} showPlan={false} />}
-        <SelfAssessmentPanel key={session.id} sb={sb} session={session} recovery={recovery} peerRatings={peerRatings} injured={!!injury.open}
+        <GameFeedbackView key={session.id} sb={sb} session={session} feedback={feedback} checkIn={checkIn} capture={capture} injured={!!injury.open}
           result={resultBlock} checklist={phasesLoaded && !allDone ? checklist : undefined}
-          onSaved={() => { loadPhases(); void load(); loadFeedback(); }} />
-        {/* Feedback partners gave shows here; asking for it is at the bottom of the Video part (22 Nov). */}
-        <PeerFeedback part="received" sb={sb} sessionTitle={session.title} sessionId={session.id} hasVideo={!!uploadedPath} selfRatings={selfRatings} peerRatings={peerRatings}
-          goalSkills={goalSkills} onChanged={loadFeedback}
-          onWatch={uploadedPath ? (time) => { setTab("video"); setVideoSeek({ time, id: Date.now() }); } : undefined} />
+          onSaved={() => { loadPhases(); void load(); loadFeedback(); }}
+          received={<PeerFeedback part="received" sb={sb} sessionTitle={session.title} sessionId={session.id} hasVideo={!!uploadedPath} selfRatings={null} peerRatings={peerRatings}
+            goalSkills={goalSkills} onChanged={loadFeedback}
+            onWatch={uploadedPath ? (time) => { setTab("video"); setVideoSeek({ time, id: Date.now() }); } : undefined} />} />
         <section aria-label="More from this game" className="lg:max-w-xl">
           <FlatTitle>More from this game</FlatTitle>
+          {sessionKind(session) !== "solo" && <FlatRow title="Ask a player to rate this game" detail="Their ratings set your level and goals" onClick={() => {
+            setTab("video"); window.setTimeout(() => document.getElementById("peer-feedback")?.scrollIntoView({ block: "start" }), 100);
+          }} />}
           <FlatRow title="Players" detail={[...partners, ...opponents].join(", ") || (sessionKind(session) === "solo" ? "Just you" : "Add who you played with")} onClick={() => setTab("players")} />
           <FlatRow title="Video" detail={loggingOnly ? "No video analysis for this practice" : !state || state === "not_uploaded" ? "Add one to see where you stood" : STATE_LABELS[state]} onClick={() => setTab("video")} />
           <FlatRow title="Journal" detail="Sleep, warm-up, recovery and notes" onClick={() => setTab("journal")} />
-          <FlatRow title="Focus for this game" detail={session.improvement_goals?.length
-            ? session.improvement_goals.map((goal: ImprovementGoal) => `${GOAL_LABELS[goal]}${session[`${goal}_rating`] ? ` ${session[`${goal}_rating`]}/5` : ""}`).join(", ") : "None chosen"}
-            onClick={() => setGoalDraft(goalDraft ? null : {
-              improvement_goals: session.improvement_goals ?? [],
-              positioning_rating: session.positioning_rating ?? null,
-              shot_outcomes_rating: session.shot_outcomes_rating ?? null,
-              shot_technique_rating: session.shot_technique_rating ?? null,
-            })} />
-          {goalDraft && <div className="pb-4">
-            <GoalFields value={goalDraft} onChange={setGoalDraft} />
-            {error && <div className="mt-3"><Notice tone="error">{error}</Notice></div>}
-            <div className="mt-3 flex gap-2">
-              <button type="button" disabled={busy || goalDraft.improvement_goals.length === 0}
-                onClick={() => void run(async () => {
-                  await updateSessionGoals(sb, session.id, goalDraft);
-                  setGoalDraft(null);
-                })}
-                className="min-h-[44px] rounded-full px-5 text-sm font-bold disabled:opacity-40"
-                style={{ background: "var(--pp-strong)", color: "var(--pp-on-strong)" }}>Save focus</button>
-              <button type="button" onClick={() => setGoalDraft(null)} className="min-h-[44px] px-3 text-sm font-semibold" style={{ color: WHITE_DIM }}>Cancel</button>
-            </div>
-          </div>}
           <FlatRow title="Film your next game" detail="See where you stood on the court map" href="#/new?mode=video" />
           {phasesLoaded && allDone && checklist}
         </section>
@@ -819,7 +812,7 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
         </div>}
 
       {activeTab === "video" && <div className="space-y-4">
-      {selfMode && !video && <Notice tone="info">Video analysis is optional. Your practice plan comes from your own ratings. Add a clip here if you also want court positions measured.</Notice>}
+      {selfMode && !video && <Notice tone="info">Video is optional. Add a clip to see where you stood; it also feeds your feedback.</Notice>}
       {reportReady && error && <Notice tone="error">{error}</Notice>}
       {!reportReady && <Card>
         <p className="text-xs font-bold" style={{ color: BLUE_SKY }}>Video analysis{state ? ` · ${STATE_LABELS[state]}` : ""}</p>
@@ -850,7 +843,7 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
           ...job.params, selection: { method: "track_id", track_id: trackId }, selection_time_s: timeSeconds,
         })) : undefined} />}
       {/* "Get a partner's view" lives at the bottom of the Video tab (team request, 22 Nov); feedback received stays on the game screen. */}
-      <PeerFeedback part="ask" sb={sb} sessionTitle={session.title} sessionId={session.id} hasVideo={!!uploadedPath} selfRatings={selfRatings} peerRatings={peerRatings}
+      <PeerFeedback part="ask" sb={sb} sessionTitle={session.title} sessionId={session.id} hasVideo={!!uploadedPath} selfRatings={null} peerRatings={peerRatings}
         goalSkills={goalSkills} onChanged={loadFeedback} askFor={searchParams.get("ask")} playedWith={playedWith} />
       {parsed && !parsed.ok && (
         <Notice tone="error">The stored result could not be read ({parsed.error}). It is not shown to avoid presenting it incorrectly.</Notice>
@@ -885,7 +878,7 @@ function GameResult({ session, partners, opponents }: { session: SessionRow; par
       {headline && <p className="text-base font-bold" style={{ color: INK }}>{headline[0].toUpperCase() + headline.slice(1)}</p>}
       {opponents.length > 0 && <p>Against {opponents.join(" and ")}</p>}
       <p>{new Date(`${session.session_date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}{time ? `, ${time}` : ""}. {FORMAT_LABELS[session.play_format]}</p>
-      <p>{kind}{session.tournament_round ? `, ${session.tournament_round}` : ""}</p>
+      <p>{TRACK_LABELS[sessionTrack(session)]}{kind === TRACK_LABELS[sessionTrack(session)] ? "" : ` · ${kind}`}{session.tournament_round ? `, ${session.tournament_round}` : ""}</p>
       {games.length > 1 && <p>{all.join(", ")}</p>}
       {!games.length && session.match_score && <p>{session.match_score}</p>}
     </div>

@@ -1,16 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { SelfAssessment } from "../api/selfAssessment";
 import type { SessionRow } from "../api/types";
-import {
-  averageRating, baselineSummary, buildPoints, gameResults, inMode, latestRating, skillRows, weeksCovered, type SessionPoint,
-} from "./progressStats";
+import { averageRating, buildPoints, gameResults, type SessionPoint } from "./progressStats";
 
 const session = (id: string, date: string, extra: Partial<SessionRow> = {}) =>
   ({ id, title: id, session_date: date, created_at: `${date}T10:00:00Z`, session_context: "casual_match", play_format: "doubles", ...extra }) as SessionRow;
 const assessment = (id: string, extra: Partial<SelfAssessment> = {}) =>
-  ({ session_id: id, ratings: { serve: 3, dinking: 2, consistency: 4 }, games_played: null, games_won: null, unforced_errors: null, biggest_struggle: null, updated_at: "", ...extra }) as SelfAssessment;
+  ({ session_id: id, ratings: { serve: 3, dinking: 2, consistency: 4 }, games_played: null, games_won: null, unforced_errors: null, biggest_struggle: null, trouble_skills: [], updated_at: "", ...extra }) as SelfAssessment;
 const point = (extra: Partial<SessionPoint>): SessionPoint => ({
-  sessionId: "s", date: "2026-10-01", title: "", kind: "match", overall: null, ratings: {},
+  sessionId: "s", date: "2026-10-01", title: "", kind: "match", track: "competition", checkedIn: false, overall: null, ratings: {},
   matchResult: null, gamesPlayed: null, gamesWon: null, errors: null, ...extra,
 });
 
@@ -24,18 +22,14 @@ describe("progress points", () => {
     expect(averageRating({ serve: 3, dinking: 2 })).toBeNull();
   });
 
-  it("splits games from practice", () => {
-    expect(inMode("match", "games")).toBe(true);
-    expect(inMode("tournament", "games")).toBe(true);
-    expect(inMode("solo", "games")).toBe(false);
-    expect(inMode("solo", "practice")).toBe(true);
-    expect(inMode("match", "all")).toBe(true);
+  it("puts each session on its track and says whether it was checked in", () => {
+    const points = buildPoints([session("a", "2026-10-01"), session("b", "2026-10-02", { session_context: "drill" })], [assessment("a")]);
+    expect(points.map((p) => [p.track, p.checkedIn])).toEqual([["competition", true], ["practice", false]]);
   });
 
-  it("uses the baseline only when it has enough ratings", () => {
-    expect(baselineSummary({ serve: 3, dinking: 2, consistency: 2 }, "2026-09-12")?.overall).toBe(2.3);
-    expect(baselineSummary({ serve: 3 })).toBeNull();
-    expect(baselineSummary(undefined)).toBeNull();
+  it("counts games from the score when there is no check-in", () => {
+    const [p] = buildPoints([session("a", "2026-10-01", { match_score: "11-7, 9-11, 11-5" })], []);
+    expect([p.gamesPlayed, p.gamesWon]).toEqual([3, 2]);
   });
 });
 
@@ -57,24 +51,5 @@ describe("game results", () => {
     expect(r.record).toEqual({ won: 2, lost: 1, rate: 67 });
     expect(r.gamesWon).toEqual({ won: 5 * 1 + 1 + 2 + 3, played: 24, before: { won: 3, played: 9 } });
     expect(r.errors).toEqual({ levels: ["many", "some", "few"], latest: "few", first: "many" });
-  });
-});
-
-describe("skills over time", () => {
-  const pts = [point({ ratings: { serve: 2, dinking: 2 } }), point({ ratings: { serve: 4 } })];
-
-  it("starts from the baseline when there is one, else the first rating", () => {
-    expect(skillRows(pts, { serve: 3 })).toEqual([
-      { skill: "serve", base: 3, now: 4, change: 1 },
-      { skill: "dinking", base: 2, now: 2, change: 0 },
-    ]);
-    expect(skillRows(pts)[0]).toMatchObject({ base: 2, now: 4 });
-  });
-
-  it("finds the latest rating and the weeks covered", () => {
-    expect(latestRating(pts, "dinking")).toBe(2);
-    expect(latestRating(pts, "volleys")).toBeNull();
-    expect(weeksCovered([{ date: "2026-10-01" }, { date: "2026-10-15" }])).toBe(3);
-    expect(weeksCovered([])).toBe(0);
   });
 });

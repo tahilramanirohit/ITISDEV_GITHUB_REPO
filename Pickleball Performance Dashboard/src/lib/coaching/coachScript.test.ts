@@ -1,40 +1,33 @@
 import { describe, expect, it } from "vitest";
 import type { CoachingReport } from "../analysis/coaching";
-import { formatSeconds, scriptSeconds, selfCoachScript, spoken, videoCoachScript, videoReviewScript, type CoachScript } from "./coachScript";
+import { feedbackCoachScript, formatSeconds, scriptSeconds, spoken, videoCoachScript, videoReviewScript, type CoachScript } from "./coachScript";
 import { estimatedCharPos, flattenScript, splitWords, wordAt } from "./coachSpeech";
-import { buildSelfReport, compareSelfRatings } from "./selfAssessment";
+import { buildFeedback } from "./feedback";
 
 const allText = (script: CoachScript) => script.sections.flatMap((s) => s.lines.map((l) => l.text)).join(" ");
-const report = buildSelfReport({ ratings: { serve: 4, return: 5, dinking: 2, third_shot: 2, volleys: 3, kitchen_line: 3, strategy: 4 }, goals: [], biggestStruggle: "my dinks kept popping up" });
 
-describe("self-rating coaching script", () => {
-  it("short version covers one strength and the main focus with its drill and target", () => {
-    const script = selfCoachScript({ report, sessionTitle: "Tuesday doubles", length: "short" });
+describe("game feedback coaching script", () => {
+  const feedback = buildFeedback({ track: "competition", trouble: ["dinking", "third_shot"], errors: "many",
+    ratings: [{ skill: "serve", rating: 4, author_name: "Kyle" }, { skill: "dinking", rating: 2, author_name: "Kyle" }] });
+
+  it("short version covers one strength and the main focus with its drill", () => {
+    const script = feedbackCoachScript({ feedback, sessionTitle: "Tuesday doubles", length: "short" });
     expect(script.sections.map((s) => s.eyebrow ?? s.title)).toEqual(["Intro", "What's working", "Main focus", "Wrap-up"]);
     const text = allText(script);
     expect(text).toContain("Tuesday doubles");
-    expect(text).toContain("Based on your ratings, your main focus this week is your dinking.");
-    expect(text).toContain("You also mentioned it as a struggle.");
+    expect(text).toContain("Kyle rated it four out of five");
+    expect(text).toContain("Your main focus is your dinking.");
     expect(text).toMatch(/Try the cross-court dink count drill\./);
-    expect(text).toContain("aim to rate it a three");
     expect(text).toContain("Tap hear full plan");
     expect(scriptSeconds(script)).toBeLessThan(60);
   });
 
-  it("full version adds every focus and the change in ratings", () => {
-    const previous = compareSelfRatings({ serve: 4, dinking: 2, third_shot: 2 }, { serve: 3, dinking: 2, third_shot: 2 });
-    const script = selfCoachScript({ report, progress: previous, length: "full" });
+  it("full version covers every focus, each line tagged with its source", () => {
+    const script = feedbackCoachScript({ feedback, length: "full" });
     expect(script.sections.filter((s) => s.eyebrow?.startsWith("Focus")).map((s) => s.eyebrow)).toEqual(["Focus 1 of 3", "Focus 2 of 3", "Focus 3 of 3"]);
-    const text = allText(script);
-    expect(text).toContain("Your serve rating went up from three to four.");
-    expect(text).not.toContain("Tap hear full plan");
-  });
-
-  it("attributes claims to the player's ratings and never states them as measured ability", () => {
-    const text = allText(selfCoachScript({ report, length: "full" }));
-    expect(text).not.toMatch(/you are (developing|advanced|solid)|you improved|your level/i);
-    const tagged = selfCoachScript({ report, length: "short" }).sections.flatMap((s) => s.lines).filter((l) => l.source);
-    expect(tagged.every((l) => l.source === "rating")).toBe(true);
+    expect(allText(script)).not.toContain("Tap hear full plan");
+    const sources = new Set(script.sections.flatMap((s) => s.lines).flatMap((l) => l.source ? [l.source] : []));
+    expect([...sources].sort()).toEqual(["checkin", "players"]);
   });
 
   it("says units and ratings out loud", () => {
@@ -59,20 +52,20 @@ describe("video coaching script", () => {
 });
 
 describe("spoken video review", () => {
-  it("says what the video showed and points to self-rating for a plan", () => {
+  it("says what the video showed and points to the game page for drills", () => {
     const text = allText(videoReviewScript({ sessionTitle: "Sunday singles",
       seen: { foundYou: 0.82, playersFound: true, courtFound: true, ballFollowed: false, hitsNamed: 3 } }));
     expect(text).toContain("PicklePro found you in 82 percent of the video.");
     expect(text).toContain("It didn't see the ball.");
     expect(text).toContain("Shot names are experimental");
     expect(text).toContain("can't give practice advice yet");
-    expect(text).toContain("rate this session");
+    expect(text).toContain("Your drills are on the game page.");
   });
 });
 
 describe("karaoke timing", () => {
   it("splits lines into sentences and marks the first sentence of each part", () => {
-    const flat = flattenScript({ sections: [{ title: "A", lines: [{ text: "One two. Three.", source: null }] }, { title: "B", lines: [{ text: "Four.", source: "rating" }] }] });
+    const flat = flattenScript({ sections: [{ title: "A", lines: [{ text: "One two. Three.", source: null }] }, { title: "B", lines: [{ text: "Four.", source: "players" }] }] });
     expect(flat.map((s) => [s.text, s.first])).toEqual([["One two.", true], ["Three.", false], ["Four.", true]]);
   });
 

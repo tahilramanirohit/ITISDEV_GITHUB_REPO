@@ -1,6 +1,5 @@
 import type { ImprovementGoal } from "../api/types";
 import type { Drill } from "../analysis/coaching";
-import { RECOVERY_PLAN } from "./injury";
 
 // Keys must match public.valid_self_ratings in supabase/migrations.
 export const SELF_SKILLS = [
@@ -174,23 +173,6 @@ export function skillInfo(skill: SelfSkill, playFormat?: string | null): SkillIn
   return variant ? { ...SKILL_INFO[skill], ...variant } : SKILL_INFO[skill];
 }
 
-export type SelfAssessmentInput = {
-  ratings: SelfRatings;
-  goals: ImprovementGoal[];
-  biggestStruggle?: string | null;
-  unforcedErrors?: ErrorLevel | null;
-  gamesPlayed?: number | null;
-  gamesWon?: number | null;
-  /** The session's play format, so wording fits singles, doubles or solo practice. */
-  playFormat?: string | null;
-  /** Post-game recovery for this session; high soreness or effort makes the plan lighter. */
-  recovery?: RecoveryLevels | null;
-  /** Recovery mode is on (an injury or a needed break): the plan becomes a recovery plan until it ends. */
-  injured?: boolean;
-  /** Skills a partner rated at least 1 lower than the player (peer feedback): they become the first focus. */
-  peerLower?: { skill: SelfSkill; by: string; peer: number }[];
-};
-
 export type RecoveryLevels = { soreness: number | null; exertion: number | null };
 
 /** High soreness or effort (4+ of 5) after play: the next plan should be lighter. */
@@ -198,47 +180,7 @@ export function isHeavyRecovery(entry: RecoveryLevels | null | undefined): boole
   return !!entry && ((entry.soreness ?? 0) >= 4 || (entry.exertion ?? 0) >= 4);
 }
 
-export type SelfFocusItem = {
-  skill: SelfSkill;
-  label: string;
-  title: string;
-  rating: SkillRating;
-  observation: string;
-  why: string;
-  drill: Drill;
-  target: string;
-  reasons: string[];
-};
-
-export type SelfStrength = { skill: SelfSkill; title: string; rating: SkillRating; observation: string };
-
-export type SelfReport = {
-  available: boolean;
-  introduction: string;
-  /** Average of the rated skills, 1-5. */
-  overall: number | null;
-  level: string | null;
-  strengths: SelfStrength[];
-  focus: SelfFocusItem[];
-  plan: { day: string; title: string; detail: string }[];
-  limitation: string;
-  /** Pickle's line when a partner's lower rating set the first focus. */
-  peerNote?: string | null;
-};
-
-export type SelfProgressRow = { skill: SelfSkill; label: string; before: SkillRating; after: SkillRating; change: "better" | "worse" | "same" };
-
 export const MIN_RATED_SKILLS = 3;
-const MAX_FOCUS = 3;
-const LIMITATION = "This plan comes from your own ratings, not from measurements. Rate yourself the same way each time so changes reflect your play. Add a video analysis to check court positions against your ratings.";
-
-export function levelLabel(overall: number): string {
-  if (overall < 2.5) return "Building foundations";
-  if (overall < 3.5) return "Developing";
-  if (overall < 4.3) return "Solid";
-  return "Advanced";
-}
-
 export function ratedSkills(ratings: SelfRatings): SelfSkill[] {
   return SELF_SKILLS.filter((skill) => ratings[skill] != null);
 }
@@ -251,109 +193,6 @@ export function skillsMentioned(text: string | null | undefined): SelfSkill[] {
     const at = lower.indexOf(word);
     return at >= 0 && !/[a-z]/.test(lower[at - 1] ?? " ");
   }));
-}
-
-export function buildSelfReport(input: SelfAssessmentInput): SelfReport {
-  const rated = ratedSkills(input.ratings);
-  if (rated.length < MIN_RATED_SKILLS) {
-    return {
-      available: false,
-      introduction: `Rate at least ${MIN_RATED_SKILLS} skills to get your practice plan.`,
-      overall: null, level: null, strengths: [], focus: [], plan: [], limitation: LIMITATION,
-    };
-  }
-  const rating = (skill: SelfSkill) => input.ratings[skill] as SkillRating;
-  const overall = Math.round((rated.reduce((sum, skill) => sum + rating(skill), 0) / rated.length) * 10) / 10;
-  const mentioned = new Set(skillsMentioned(input.biggestStruggle));
-
-  const info = (skill: SelfSkill) => skillInfo(skill, input.playFormat);
-  const scored = rated.map((skill) => {
-    const i = info(skill);
-    const reasons: string[] = [`you rated it ${rating(skill)}/5`];
-    let score = 6 - rating(skill);
-    if (input.goals.includes(i.goal)) { score += 1; reasons.push("it matches a focus you chose"); }
-    if (mentioned.has(skill)) { score += 1.5; reasons.push("you mentioned it as a struggle"); }
-    if (skill === "consistency" && input.unforcedErrors === "many") { score += 1.5; reasons.push("you made many unforced errors"); }
-    const peer = input.peerLower?.find((p) => p.skill === skill);
-    // A partner's lower rating outranks everything else: the outside view is the point of peer coaching.
-    if (peer) { score += 100 - (input.peerLower?.indexOf(peer) ?? 0); reasons.unshift(`${peer.by} rated it ${peer.peer}/5, lower than you did`); }
-    return { skill, score, reasons };
-  });
-
-  // Skills already at 5 have no next anchor to aim for, so they are never focus items.
-  const candidates = scored.filter((s) => rating(s.skill) < 5).sort((a, b) =>
-    b.score - a.score || rating(a.skill) - rating(b.skill) || SELF_SKILLS.indexOf(a.skill) - SELF_SKILLS.indexOf(b.skill));
-  const focus: SelfFocusItem[] = candidates.slice(0, MAX_FOCUS).map(({ skill, reasons }) => {
-    const i = info(skill);
-    const r = rating(skill);
-    return {
-      skill,
-      label: i.label,
-      title: r <= 2 ? `Build your ${i.label.toLowerCase()}` : `Level up your ${i.label.toLowerCase()}`,
-      rating: r,
-      observation: `You rated your ${i.label.toLowerCase()} ${r}/5: "${i.anchors[r - 1]}".`,
-      why: i.why,
-      drill: i.drill,
-      target: `Next session: aim for ${r + 1}/5, "${(i.anchors as readonly string[])[r]}".`,
-      reasons,
-    };
-  });
-  const focusSet = new Set(focus.map((f) => f.skill));
-
-  const strengths: SelfStrength[] = rated
-    .filter((skill) => rating(skill) >= 4 && !focusSet.has(skill))
-    .sort((a, b) => rating(b) - rating(a))
-    .slice(0, 3)
-    .map((skill) => ({
-      skill,
-      title: info(skill).label,
-      rating: rating(skill),
-      observation: `"${info(skill).anchors[rating(skill) - 1]}"`,
-    }));
-
-  const light = isHeavyRecovery(input.recovery);
-  const plan = input.injured && focus.length ? RECOVERY_PLAN.map((step) => ({ ...step })) : buildPlan(focus, light);
-  const record = input.gamesPlayed ? ` You won ${input.gamesWon ?? 0} of ${input.gamesPlayed} games.` : "";
-  const coverage = ` Based on ${rated.length} of ${SELF_SKILLS.length} skills; skipped skills were treated as not played, not as low scores.`;
-  const lighter = input.injured ? " Recovery mode is on, so this is a recovery plan for now. These skills wait until you end it."
-    : light ? " You logged high soreness or effort after this session, so this plan is lighter: shorter drills at an easy pace." : "";
-  const introduction = focus.length
-    ? `${focus.length} thing${focus.length === 1 ? "" : "s"} to practice before your next session, picked from your ratings and goals.${record}${lighter}${coverage}`
-    : `You rated every skill 5/5. Keep the same habits and rate yourself again after your next session.${record}`;
-
-  const pinned = focus[0] && input.peerLower?.find((p) => p.skill === focus[0].skill);
-  const peerNote = pinned
-    ? `${pinned.by} rated your ${focus[0].label.toLowerCase()} ${pinned.peer}/5, lower than your ${focus[0].rating}/5, so it stays your first focus.`
-    : null;
-
-  return { available: true, introduction, overall, level: levelLabel(overall), strengths, focus, plan, limitation: LIMITATION, peerNote };
-}
-
-function buildPlan(focus: SelfFocusItem[], light = false): SelfReport["plan"] {
-  if (!focus.length) return [];
-  const [first, second, third] = focus;
-  // After a hard session: shorter blocks, and the first one at an easy pace.
-  const mins = light ? "10 minutes" : "15 minutes";
-  const plan = [
-    { day: "Session 1", title: first.drill.name, detail: `${light ? "Easy pace, " : ""}${mins} on your ${first.label.toLowerCase()}. ${first.drill.how}` },
-    { day: "Session 2", title: (second ?? first).drill.name, detail: `${mins}. ${(second ?? first).drill.how}` },
-  ];
-  plan.push(third
-    ? { day: "Session 3", title: third.drill.name, detail: `${mins}, then play games and notice when it comes up. ${third.drill.how}` }
-    : { day: "Session 3", title: "Play and notice", detail: "Play games as normal. After each game, think of one moment where your focus skill mattered." });
-  plan.push({ day: "Then", title: "Rate yourself again", detail: "Log a new session and rate the same skills to see what changed." });
-  return plan;
-}
-
-/** Skill-by-skill change between two self-assessments, for skills rated in both. */
-export function compareSelfRatings(current: SelfRatings, previous: SelfRatings, playFormat?: string | null): SelfProgressRow[] {
-  return SELF_SKILLS.flatMap((skill) => {
-    const after = current[skill];
-    const before = previous[skill];
-    if (after == null || before == null) return [];
-    const change = after > before ? "better" : after < before ? "worse" : "same";
-    return [{ skill, label: skillInfo(skill, playFormat).label, before, after, change }];
-  });
 }
 
 /** Keeps only valid 1-5 ratings for known skills, so a stored row can never break the page. */

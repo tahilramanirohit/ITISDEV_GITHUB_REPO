@@ -15,27 +15,27 @@ const SHRINK = "#ff8a65";
 
 function message(jar: PickleJar, kindWord: string): string {
   const last = jar.last;
-  if (!last) return `Rate your next ${kindWord} to start filling the jar.`;
-  if (!jar.nextName && last.step !== "shrank") return `${jar.name}! Pickle is as big as it gets. Keep rating to stay on top.`;
+  if (!last) return `Check in after your next ${kindWord} to start filling the jar.`;
+  if (!jar.nextName && last.step !== "shrank") return `${jar.name}! Pickle is as big as it gets. Keep playing to stay on top.`;
   if (last.step === "jar") return `The jar filled up! Pickle grew into a ${jar.name}.`;
-  if (last.step === "grew") return `Pickle grew! Your rating went up, ${last.from.toFixed(1)} → ${last.to.toFixed(1)}.`;
+  if (last.step === "grew") return `Pickle grew! Players rated you higher, ${last.from.toFixed(1)} → ${last.to.toFixed(1)}.`;
   if (last.step === "shrank") return `Pickle shrank a size (${last.from.toFixed(1)} → ${last.to.toFixed(1)}), but your brine is safe.`;
   return `Same size. Beat ${last.to.toFixed(1)} next ${kindWord}, or fill the jar.`;
 }
 
-const QUEST_ICON = { rate: Star, video: Video, plan: ListChecks } as const;
+const QUEST_ICON = { checkin: Star, video: Video, plan: ListChecks } as const;
 
 function questText(q: Quest, kind: string, planHref: string | null): { title: string; detail: string; href: string | null } {
   const kindWord = kind === "practice" ? "practice session" : kind;
-  if (q.id === "rate") return { title: `Rate a ${kindWord}`, detail: q.done ? "Done this week" : "Takes a minute", href: q.done ? null : "#/new?mode=self" };
+  if (q.id === "checkin") return { title: `Check in after a ${kindWord}`, detail: q.done ? "Done this week" : "A few taps", href: q.done ? null : "#/new" };
   if (q.id === "video") return { title: `Film a ${kindWord}`, detail: q.done ? "Done this week" : "Analyzed videos add the most", href: q.done ? null : "#/new?mode=video" };
   const p = q.progress ?? { now: 0, of: 3 };
   return { title: `Tick ${p.of} plan steps`, detail: q.done ? "Done this week" : `${p.now} of ${p.of} from your plan`, href: q.done ? null : planHref };
 }
 
 /**
- * Progress, gamified: Pickle lives in a brine jar. A better rating grows Pickle a size, and
- * this week's quests (rating, filming, plan steps) fill the jar; a full jar grows Pickle too.
+ * Progress, gamified: Pickle lives in a brine jar. A better rating from other players grows Pickle a size, and
+ * this week's quests (check-in, filming, plan steps) fill the jar; a full jar grows Pickle too.
  * Pickle and the brine animate from where they were on arrival.
  */
 export function PickleGrowthCard({ jar, quests, kindWord, planHref }: {

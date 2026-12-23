@@ -8,7 +8,7 @@ import {
 import { friendlyDbError } from "../../lib/api/selfAssessment";
 import { GOAL_LABELS, IMPROVEMENT_GOALS, type ImprovementGoal } from "../../lib/api/types";
 import { MIN_RATED_SKILLS, SELF_SKILLS, SKILL_GROUPS, SKILL_INFO, type SkillRating } from "../../lib/coaching/selfAssessment";
-import { goalTargets } from "../../lib/coaching/goals";
+import { startSkills } from "../../lib/coaching/goals";
 import { ACTION, ON_ACTION, SURFACE, LINE, ACCENT_INK, INK_2, alpha, BORDER, CHECK, CREAM, DISPLAY_FONT, INK, ON_CHECK, ON_CREAM, SURFACE_2, WHITE, WHITE_DIM, WHITE_SUB } from "../theme";
 import { Chip, Notice, PickleSays, numStyle, pressable, rovingIndex, PrimaryButton, fieldStyle, labelClass, labelStyle } from "../shell/primitives";
 import { SkillRater } from "../selfAssessment/SkillRater";
@@ -75,7 +75,7 @@ export function Onboarding({ sb, userId, initial, onDone, onCancel }: {
   }
 
   async function finish() {
-    if (ratedCount < MIN_RATED_SKILLS) return setError(`Rate at least ${MIN_RATED_SKILLS} skills so Pickle can set your goals. You have rated ${ratedCount}.`);
+    if (ratedCount < MIN_RATED_SKILLS) return setError(`Rate at least ${MIN_RATED_SKILLS} skills so Pickle knows where to start. You have rated ${ratedCount}.`);
     setBusy(true);
     setError("");
     try {
@@ -91,7 +91,7 @@ export function Onboarding({ sb, userId, initial, onDone, onCancel }: {
   const ratedCount = Object.keys(form.baseline_ratings).length;
   const last = step === SKILLS_STEP;
   const enough = ratedCount >= MIN_RATED_SKILLS;
-  const goals = enough ? goalTargets(form.baseline_ratings, form.main_goals) : [];
+  const focus = enough ? startSkills(form.baseline_ratings, form.main_goals) : [];
 
   return (
     <div className="mx-auto flex min-h-[85dvh] max-w-2xl flex-col gap-5 pb-4" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
@@ -171,7 +171,7 @@ export function Onboarding({ sb, userId, initial, onDone, onCancel }: {
         <div>
           <h2 className="text-2xl font-extrabold leading-tight" style={{ color: INK, fontFamily: DISPLAY_FONT }}>Where is your game today?</h2>
           <p className="mt-1.5 text-sm leading-relaxed" style={{ color: WHITE_DIM }}>
-            This is your <strong style={{ color: INK }}>baseline</strong>. Pickle sets your goals from your lowest skills. Skip any you're unsure about.
+            This is your <strong style={{ color: INK }}>baseline</strong>. Pickle starts from your lowest skills. Skip any you're unsure about.
           </p>
         </div>
         <div role="status" aria-live="polite" className="flex items-center gap-2.5 rounded-[14px] px-3 py-2.5" style={{ background: SURFACE_2 }}>
@@ -192,10 +192,10 @@ export function Onboarding({ sb, userId, initial, onDone, onCancel }: {
           ))}
           </div>
         </section>)}
-        {goals.length > 0 && <section aria-label="Your goals" className="rounded-[18px] p-4" style={{ background: CREAM, color: ON_CREAM }}>
-          <p className="text-xs font-extrabold tracking-wide" style={{ color: ON_CREAM }}>YOUR GOALS FOR THE NEXT 4 WEEKS</p>
-          <p className="mt-1.5 text-[15px] font-extrabold">{goals.map((g) => `${g.label} ${g.from} → ${g.target}`).join(" · ")}</p>
-          <p className="mt-1 text-[13px]" style={{ color: ON_CREAM }}>From your lowest ratings. Track them on the Progress page.</p>
+        {focus.length > 0 && <section aria-label="Where to start" className="rounded-[18px] p-4" style={{ background: CREAM, color: ON_CREAM }}>
+          <p className="text-xs font-extrabold tracking-wide" style={{ color: ON_CREAM }}>WHERE TO START</p>
+          <p className="mt-1.5 text-[15px] font-extrabold">{focus.map((s) => SKILL_INFO[s].label).join(" · ")}</p>
+          <p className="mt-1 text-[13px]" style={{ color: ON_CREAM }}>You only rate yourself this once. After that, your ratings come from the people you play with.</p>
         </section>}
       </div>}
 

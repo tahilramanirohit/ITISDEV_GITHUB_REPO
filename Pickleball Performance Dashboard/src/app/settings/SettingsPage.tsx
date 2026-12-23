@@ -82,9 +82,9 @@ export default function SettingsPage({ sb, userId, account, devLinks }: {
       <SectionTitle>Default settings</SectionTitle>
       <div className="mt-4 space-y-4">
         <div>
-          <p className={labelClass} style={labelStyle}>How to review</p>
+          <p className={labelClass} style={labelStyle}>After saving a game</p>
           <div className="flex flex-wrap gap-2">
-            {([["self", "Rate my game"], ["video", "Video analysis"]] as const).map(([v, l]) =>
+            {([["self", "Show feedback"], ["video", "Add a video"]] as const).map(([v, l]) =>
               <Chip key={v} selected={defaults.default_review_mode === v} onClick={() => setDefaults({ ...defaults, default_review_mode: defaults.default_review_mode === v ? null : v })}>{l}</Chip>)}
           </div>
         </div>

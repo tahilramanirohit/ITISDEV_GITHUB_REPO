@@ -91,7 +91,7 @@ export function AuthScreen({ sb, devMode, guestMode, samplePreviewEnabled = fals
           <img src={mascot2xUrl} alt="Pickle, your coach" className="h-28 w-auto shrink-0" />
           <div>
             <h1 className="text-2xl font-extrabold leading-tight" style={{ fontFamily: DISPLAY_FONT }}>Your next better game.</h1>
-            <p className="mt-1 text-sm" style={{ color: WHITE_DIM }}>Rate your game. Get a plan. See your progress.</p>
+            <p className="mt-1 text-sm" style={{ color: WHITE_DIM }}>Log your game. Get a plan. See your progress.</p>
           </div>
         </div>
         <section id="auth" aria-labelledby="auth-title" className="rounded-[20px] border-t-4 p-4 sm:p-6" style={{ background: WHITE, color: INK, border: `1px solid ${BORDER}`, boxShadow: CARD_GLOW, borderTop: `4px solid ${CHECK}` }}>
@@ -167,12 +167,12 @@ export function AuthScreen({ sb, devMode, guestMode, samplePreviewEnabled = fals
           <details className="mt-4 rounded-[14px] border px-4" style={{ borderColor: BORDER }}>
             <summary className="flex min-h-[44px] cursor-pointer items-center justify-between text-sm font-semibold">How it works <span aria-hidden="true">+</span></summary>
             <ol className="space-y-3 pb-4 text-sm" style={{ color: WHITE_DIM }}>
-              <li><strong style={{ color: INK }}>1. Log your game.</strong> Record what you played and rate your skills.</li>
+              <li><strong style={{ color: INK }}>1. Log your game.</strong> Record what you played and how it went.</li>
               <li><strong style={{ color: INK }}>2. Get your plan.</strong> Find a focus and drills for your next session.</li>
               <li><strong style={{ color: INK }}>3. Track your progress.</strong> See how your game changes over time.</li>
             </ol>
           </details>
-          {trialNoWorker && <p className="mt-3 text-center text-xs" style={{ color: WHITE_DIM }}>Video analysis is not running on this public trial. You can still rate your game and get a practice plan.</p>}
+          {trialNoWorker && <p className="mt-3 text-center text-xs" style={{ color: WHITE_DIM }}>Video analysis is not running on this public trial. You can still log your game and get a practice plan.</p>}
           <footer className="mt-4 text-center text-xs" style={{ color: WHITE_DIM }}>
             PicklePro research prototype · <a href="#/privacy" className="inline-flex min-h-[44px] items-center underline" style={{ color: GREEN }}>Your data and privacy</a>
           </footer>

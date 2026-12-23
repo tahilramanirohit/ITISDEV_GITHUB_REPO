@@ -171,7 +171,7 @@ describe("dev mode entry", () => {
 });
 
 describe("mobile app layout", () => {
-  it("shows bottom tabs and offers rating without video when logging a session", async () => {
+  it("shows bottom tabs and opens one page to log a session, video optional", async () => {
     const sb = fakeSupabase({ profile: onboarded });
     const cfg = getConfig({ DEV: false, VITE_ENABLE_GUEST_MODE: "true" });
     render(<App cfg={cfg} sb={sb as unknown as SupabaseClient} />);
@@ -187,8 +187,8 @@ describe("mobile app layout", () => {
     // Desktop sidebar offers the same destinations.
     const sidebar = screen.getByRole("navigation", { name: "Sidebar" });
     for (const name of ["Home", "Sessions", "Progress", "Profile"]) expect(within(sidebar).getByRole("link", { name })).toBeTruthy();
-    expect(await screen.findByRole("button", { name: /Rate my own game/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Analyze a video/ })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Save and get feedback" })).toBeTruthy();
+    expect(screen.getByRole("switch", { name: /Add a video next/ })).toBeTruthy();
   });
 });
 
@@ -225,7 +225,7 @@ describe("getting to know the player", () => {
     expect(await screen.findByText(/Rate at least 3 skills/)).toBeTruthy();
     for (const k of ["Home", ...Array(2).fill("ArrowRight")]) fireEvent.keyDown(screen.getByRole("slider", { name: /^Serve rating/ }), { key: k });  // 3/5
     for (const k of ["Home", ...Array(3).fill("ArrowRight")]) fireEvent.keyDown(screen.getByRole("slider", { name: /^Consistency rating/ }), { key: k });  // 1 + 3 steps → 4/5
-    expect(screen.getByText(/Dinking 2 → 3/)).toBeTruthy();
+    expect(screen.getByText(/^Dinking · Serve$/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save and start" }));
     // The profile is saved and the app opens (no court tests step since 22 Nov).
 

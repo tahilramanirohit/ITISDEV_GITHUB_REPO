@@ -5,7 +5,7 @@ import {
   BUDDY_LEVELS, LEVEL_LABELS, LOOKING_FOR, addBuddy, buddyLevel, respondBuddy, sendBuddyRequest, setBuddyVisible, setLookingFor, sortByLevel,
   type BuddyLevel, type BuddyPurpose,
 } from "../../lib/api/buddy";
-import { goalTargets } from "../../lib/coaching/goals";
+import { startSkills } from "../../lib/coaching/goals";
 import { suggestBuddies } from "../../lib/coaching/buddyMatch";
 import { ACCENT_INK, GREEN, GREEN_BG, INK, WHITE_DIM } from "../theme";
 import { Card, Chip, Notice, PrimaryButton, SectionTitle } from "../shell/primitives";
@@ -29,7 +29,7 @@ export function FindSection({ sb, userId, data, injured, act, busyId, reload }: 
   const visible = !!profile.buddy_visible;
   const shown = useMemo(() => sortByLevel(players.filter((p) => (filter === "all" || p.level === filter)
     && (purpose === "all" || details.get(p.player_id)?.looking_for.includes(purpose))), myLevel), [players, filter, purpose, details, myLevel]);
-  const focusSkills = useMemo(() => goalTargets(profile.baseline_ratings, profile.main_goals ?? []).map((g) => g.skill), [profile]);
+  const focusSkills = useMemo(() => startSkills(profile.baseline_ratings, profile.main_goals ?? []), [profile]);
   // With the buddy list (upgrade 12), you add players as buddies here; asking to play happens from My partners.
   const friends = data.buddies;
   const linkWith = (id: string) => friends?.find((b) => b.other_id === id);

@@ -78,7 +78,7 @@ function ProgressTable({ rows, label }: { rows: ProgressRow[]; label: string }) 
 
 export function CoachingPanel({ result, previous, onRateSession }: {
   result: AnalysisResultV1; previous?: PreviousSession | null;
-  /** Offered when the video cannot support advice: plan from the player's own ratings instead. */
+  /** Offered when the video cannot support advice: go to the game's feedback instead. */
   onRateSession?: () => void;
 }) {
   const report = useMemo(() => buildCoachingReport(result), [result]);
@@ -94,9 +94,9 @@ export function CoachingPanel({ result, previous, onRateSession }: {
       <p className="text-sm text-ink">{devMock ? "Example only: these findings do not describe your play." : report.introduction}</p>
       {!report.available && !devMock && onRateSession && (
         <div className="mt-3 rounded-[14px] p-3" style={{ background: "var(--pp-accent-soft)" }}>
-          <p className="text-sm font-semibold text-ink">Rate this session to get a plan from your own assessment.</p>
+          <p className="text-sm font-semibold text-ink">Your game feedback still works without this video.</p>
           <button type="button" onClick={onRateSession} className="mt-2 inline-flex min-h-[44px] items-center rounded-[12px] px-4 text-sm font-bold" style={{ background: "var(--pp-strong)", color: "var(--pp-on-strong)" }}>
-            Rate this session
+            See game feedback
           </button>
         </div>
       )}

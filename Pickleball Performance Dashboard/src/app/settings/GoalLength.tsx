@@ -40,7 +40,7 @@ export function GoalLength({ sb, userId, weeks: initial }: { sb: SupabaseClient;
 
   return <Card>
     <SectionTitle>Goals</SectionTitle>
-    <p className="mt-1 text-sm" style={{ color: WHITE_DIM }}>How long should each goal run before you re-rate?</p>
+    <p className="mt-1 text-sm" style={{ color: WHITE_DIM }}>How long should each new goal run?</p>
     <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Goal length">
       {QUICK.map((n) => <Chip key={n} selected={!other && weeks === n} onClick={() => { setOther(false); if (n !== weeks || other) void save(n); }}>
         {weeksLabel(n)}</Chip>)}

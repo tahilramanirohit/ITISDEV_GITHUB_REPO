@@ -1,8 +1,12 @@
 import type { CoachingReport } from "../analysis/coaching";
-import { skillInfo, type SelfProgressRow, type SelfReport } from "./selfAssessment";
+import type { FeedbackSource, GameFeedback } from "./feedback";
+import { yourSkill } from "./tracks";
 
 /** Where a spoken line comes from, shown as a tag so ratings and video findings are never mixed up. */
-export type CoachSource = "rating" | "video" | null;
+export type CoachSource = FeedbackSource | null;
+export const SOURCE_LABELS: Record<FeedbackSource, string> = {
+  players: "From other players", video: "From your video", checkin: "From your check-in", goal: "From your goals", start: "From when you joined",
+};
 export type CoachLine = { text: string; source: CoachSource };
 export type CoachSection = { eyebrow?: string; title: string; lines: CoachLine[] };
 export type CoachScript = { sections: CoachSection[] };
@@ -24,61 +28,32 @@ export function spoken(text: string): string {
     .trim();
 }
 
-const lowerFirst = (s: string) => (s ? s[0].toLowerCase() + s.slice(1) : s);
 const firstSentence = (s: string) => s.match(/^.*?[.!?](\s|$)/)?.[0].trim() ?? s;
 const line = (text: string, source: CoachSource = null): CoachLine => ({ text: spoken(text), source });
 
-export function selfCoachScript({ report, progress, sessionTitle, playFormat, length }: {
-  report: SelfReport; progress?: SelfProgressRow[] | null; sessionTitle?: string | null; playFormat?: string | null; length: CoachLength;
+export function feedbackCoachScript({ feedback, sessionTitle, length }: {
+  feedback: GameFeedback; sessionTitle?: string | null; length: CoachLength;
 }): CoachScript {
   const full = length === "full";
-  const sections: CoachSection[] = [{
-    title: "Intro",
-    lines: [line(`Here's your ${full ? "full " : ""}coaching for ${sessionTitle?.trim() || "this session"}. Everything in it is based on your own ratings.`)],
-  }];
+  const sections: CoachSection[] = [{ title: "Intro",
+    lines: [line(`Here's your ${full ? "full " : ""}coaching for ${sessionTitle?.trim() || "this session"}. ${feedback.basis}`)] }];
+  const working = full ? feedback.working : feedback.working.slice(0, 1);
+  if (working.length) sections.push({ title: "What's working", lines: working.map((w) => line(`${w.label}. ${w.text}.`, "players")) });
 
-  const strengths = full ? report.strengths : report.strengths.slice(0, 1);
-  if (strengths.length) {
-    sections.push({
-      title: "What's working",
-      lines: strengths.map((s, i) => i === 0
-        ? line(`You rated your ${s.title.toLowerCase()} as a strength, ${outOfFive(s.rating)}. Keep doing what works there.`, "rating")
-        : line(`You also rated your ${s.title.toLowerCase()} ${outOfFive(s.rating)}.`, "rating")),
-    });
-  }
-
-  const focus = full ? report.focus : report.focus.slice(0, 1);
+  const focus = full ? feedback.focus : feedback.focus.slice(0, 1);
   focus.forEach((f, i) => {
-    const anchors = skillInfo(f.skill, playFormat).anchors as readonly string[];
-    const skill = f.label.toLowerCase();
-    const lines: CoachLine[] = [
-      line(i === 0 ? `Based on your ratings, your main focus this week is your ${skill}.` : `Your next focus is your ${skill}.`, "rating"),
-      line(`You rated it ${outOfFive(f.rating)}: ${lowerFirst(anchors[f.rating - 1])}.`, "rating"),
-    ];
-    if (f.reasons.includes("you mentioned it as a struggle")) lines.push(line("You also mentioned it as a struggle.", "rating"));
+    const lines: CoachLine[] = [line(`Your ${i === 0 ? "main" : "next"} focus is ${yourSkill(f.label)}.`)];
+    for (const r of full ? f.reasons : f.reasons.slice(0, 1)) lines.push(line(r.text, r.source));
     if (full) lines.push(line(f.why));
     lines.push(line(`Try the ${f.drill.name.toLowerCase()} drill. ${full ? f.drill.how : firstSentence(f.drill.how)}`));
-    if (anchors[f.rating]) lines.push(line(`Next session, aim to rate it a ${NUMBER[f.rating + 1]}: ${lowerFirst(anchors[f.rating])}.`));
+    if (f.target) lines.push(line(f.target));
     sections.push({ eyebrow: full ? `Focus ${i + 1} of ${focus.length}` : "Main focus", title: f.label, lines });
   });
 
-  if (full && progress?.length) {
-    const changed = progress.filter((r) => r.change !== "same").slice(0, 3);
-    const same = progress.filter((r) => r.change === "same").slice(0, 2);
-    const lines = changed.map((r) => line(`Your ${r.label.toLowerCase()} rating went ${r.change === "better" ? "up" : "down"} from ${NUMBER[r.before]} to ${NUMBER[r.after]}.`, "rating"));
-    if (same.length) lines.push(line(`Your ${same.map((r) => r.label.toLowerCase()).join(" and ")} rating${same.length > 1 ? "s" : ""} stayed the same.`, "rating"));
-    if (lines.length) sections.push({ title: "Since last time", lines: [line("Compared with your last rated session.", "rating"), ...lines] });
-  }
-
-  const more = report.focus.length > 1 || report.strengths.length > 1 || !!progress?.length;
-  sections.push({
-    title: "Wrap-up",
-    lines: [line(!report.focus.length
-      ? "You rated every skill five out of five. Keep the same habits, and rate yourself again after your next session."
-      : full || !more
-        ? "Do this week's drill three times, then rate yourself again. See you on court."
-        : "That's the short version. Tap hear full plan for the rest of your coaching.")],
-  });
+  const more = feedback.focus.length > 1 || feedback.working.length > 1;
+  sections.push({ title: "Wrap-up", lines: [line(full || !more
+    ? "Do this week's drill three times, then play again. See you on court."
+    : "That's the short version. Tap hear full plan for the rest of your coaching.")] });
   return { sections };
 }
 
@@ -139,7 +114,7 @@ export function videoReviewScript({ seen, sessionTitle }: { seen: VideoSeen; ses
     { title: "What the video showed", lines },
     { title: "Your practice plan", lines: [
       line("This video can't give practice advice yet, because court position tips are still being checked against labelled videos."),
-      line("For a plan you can listen to, rate this session in the rate and plan tab."),
+      line("Your drills are on the game page."),
     ] },
   ] };
 }

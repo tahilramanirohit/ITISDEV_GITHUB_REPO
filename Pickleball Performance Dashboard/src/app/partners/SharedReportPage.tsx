@@ -61,7 +61,7 @@ function FeedbackForm({ sb, sessionId, owner, skills, saved, onSent }: {
       question={aboutPlayer(SKILL_INFO[skill].question, owner)}
       onChange={(v) => { setDraft({ ...draft, [skill]: v }); setSent(false); }} />)}
     {error && <Notice tone="error">{error}</Notice>}
-    {sent && !changed.length && <Notice>Sent. {owner} sees your ratings next to their own.</Notice>}
+    {sent && !changed.length && <Notice>Sent. Your ratings now count toward {owner}'s level.</Notice>}
     <button type="button" disabled={busy || !changed.length} onClick={() => void send()}
       className={`min-h-[52px] w-full rounded-full text-base font-extrabold ${pressable}`}
       style={{ background: ACTION, color: ON_ACTION, border: `1px solid ${ACTION_EDGE}` }}>
@@ -132,7 +132,7 @@ export default function SharedReportPage({ sb }: { sb: SupabaseClient; userId: s
           {skills.map((k, i) => <span key={k}>{i > 0 && (i === skills.length - 1 ? " and " : ", ")}<b>{SKILL_INFO[k].label}</b></span>)}.</p>
         <p className="mt-1 text-[13px]" style={{ color: INK_2 }}>
           {withVideo ? "Watch the video below, then rate each skill." : "There's no video in this request: rate from what you saw when you played."}
-          {" "}{owner}'s own ratings, journal and plan stay private.</p>
+          {" "}{owner}'s check-in, journal and plan stay private.</p>
       </div>}
       {skills.length > 0 && <FeedbackForm sb={sb} sessionId={s.id} owner={owner} skills={skills} saved={report.my_ratings ?? {}}
         onSent={() => void getSharedReport(sb, sessionId).then(setReport).catch(() => {})} />}

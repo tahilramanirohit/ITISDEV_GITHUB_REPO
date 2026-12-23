@@ -254,7 +254,7 @@ export function ResultView({ result, videoUrl, previous, session, onSelectTrack,
         {measured && !sharedBy && !coaching.available && onRateSession && (
           <div className="mt-2 flex flex-wrap items-center gap-x-2 text-sm" style={{ color: WHITE_DIM }}>
             <span>No practice plan from this video.</span>
-            <button type="button" onClick={onRateSession} className="min-h-[44px] font-bold underline" style={{ color: BLUE_SKY }}>Rate this session</button></div>
+            <button type="button" onClick={onRateSession} className="min-h-[44px] font-bold underline" style={{ color: BLUE_SKY }}>See game feedback</button></div>
         )}
 
         {measured && hasPlayers && !sharedBy && <div className="mt-4">
@@ -324,7 +324,7 @@ export function ResultView({ result, videoUrl, previous, session, onSelectTrack,
 
       {showGoals && (
         <Card accent={BLUE_SKY}>
-          <WidgetHeader title="Your goals and video evidence" subtitle="Your own skill ratings are separate from video measurements." />
+          <WidgetHeader title="Your goals and video evidence" subtitle="What the video measured, next to what you wanted to improve." />
           <p className="text-sm text-ink"><b>{GOAL_LABELS.positioning}:</b> {coaching.introduction}</p>
         </Card>
       )}

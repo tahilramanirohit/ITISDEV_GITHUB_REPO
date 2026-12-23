@@ -1,62 +1,61 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { parseRatings, type ErrorLevel, type SelfRatings } from "../coaching/selfAssessment";
-import type { SessionRow } from "./types";
+import { parseRatings, SELF_SKILLS, type ErrorLevel, type SelfRatings, type SelfSkill } from "../coaching/selfAssessment";
 
 export type SelfAssessment = {
   session_id: string;
+  /** Skill ratings from before December 2026, kept as read-only history. */
   ratings: SelfRatings;
   games_played: number | null;
   games_won: number | null;
   unforced_errors: ErrorLevel | null;
   biggest_struggle: string | null;
+  /** Up to 3 skills that gave the player trouble (update 18). */
+  trouble_skills: SelfSkill[];
   updated_at: string;
 };
 
-export type SelfAssessmentInput = Omit<SelfAssessment, "session_id" | "updated_at">;
+/** The quick check-in after a game: what happened, never a score of yourself. */
+export type CheckInInput = Pick<SelfAssessment, "games_played" | "games_won" | "unforced_errors" | "biggest_struggle" | "trouble_skills">;
 
-const COLUMNS = "session_id,ratings,games_played,games_won,unforced_errors,biggest_struggle,updated_at";
-// Shots used to be counted out of 10 in shot_results (update 13). Every rating is now out of 5,
-// so saving clears any old counts; databases without the column save without it.
-const missingShots = (message: string) => /shot_results/.test(message);
+const OLD_COLUMNS = "session_id,ratings,games_played,games_won,unforced_errors,biggest_struggle,updated_at";
+const COLUMNS = `${OLD_COLUMNS},trouble_skills`;
+/** Before update 18 there is no trouble_skills column: everything else still loads and saves. */
+const noTrouble = (error: { message: string } | null) => !!error && /trouble_skills/.test(error.message);
 
 function toAssessment(row: Record<string, unknown>): SelfAssessment {
-  return { ...(row as SelfAssessment), ratings: parseRatings(row.ratings) };
+  const trouble = Array.isArray(row.trouble_skills) ? row.trouble_skills : [];
+  return { ...(row as SelfAssessment), ratings: parseRatings(row.ratings), trouble_skills: SELF_SKILLS.filter((s) => trouble.includes(s)) };
 }
 
 export async function getSelfAssessment(sb: SupabaseClient, sessionId: string): Promise<SelfAssessment | null> {
-  const { data, error } = await sb.from("self_assessments").select(COLUMNS).eq("session_id", sessionId).maybeSingle();
+  const read = (columns: string) => sb.from("self_assessments").select(columns).eq("session_id", sessionId).maybeSingle();
+  let { data, error } = await read(COLUMNS);
+  if (noTrouble(error)) ({ data, error } = await read(OLD_COLUMNS));
   if (error) throw new Error(error.message);
-  return data ? toAssessment(data) : null;
+  return data ? toAssessment(data as unknown as Record<string, unknown>) : null;
 }
 
-export async function saveSelfAssessment(sb: SupabaseClient, sessionId: string, input: SelfAssessmentInput): Promise<SelfAssessment> {
-  let { data, error } = await sb.from("self_assessments")
-    .upsert({ session_id: sessionId, ...input, shot_results: {} }, { onConflict: "session_id" }).select(COLUMNS).single();
-  if (error && missingShots(error.message)) {
-    ({ data, error } = await sb.from("self_assessments")
-      .upsert({ session_id: sessionId, ...input }, { onConflict: "session_id" }).select(COLUMNS).single());
-  }
+/**
+ * Saves the check-in. Skill ratings from before December 2026 stay untouched as history.
+ * `troubleSaved` is false when the database can't store trouble spots yet.
+ */
+export async function saveCheckIn(sb: SupabaseClient, sessionId: string, input: CheckInInput): Promise<{ row: SelfAssessment; troubleSaved: boolean }> {
+  const write = (values: object, columns: string) => sb.from("self_assessments")
+    .upsert({ session_id: sessionId, ...values }, { onConflict: "session_id" }).select(columns).single();
+  const { trouble_skills, ...rest } = input;
+  let { data, error } = await write(input, COLUMNS);
+  const missing = noTrouble(error);
+  if (missing) ({ data, error } = await write(rest, OLD_COLUMNS));
   if (error) throw new Error(error.message);
-  return toAssessment(data as Record<string, unknown>);
+  return { row: toAssessment(data as unknown as Record<string, unknown>), troubleSaved: !missing || !trouble_skills.length };
 }
 
-/** All of the player's self-assessments, oldest session first, for progress charts. */
+/** All of the player's check-ins (with any older skill ratings). */
 export async function listSelfAssessments(sb: SupabaseClient): Promise<SelfAssessment[]> {
-  const { data, error } = await sb.from("self_assessments").select(COLUMNS);
+  let { data, error } = await sb.from("self_assessments").select(COLUMNS);
+  if (noTrouble(error)) ({ data, error } = await sb.from("self_assessments").select(OLD_COLUMNS) as unknown as { data: typeof data; error: typeof error });
   if (error) throw new Error(error.message);
-  return ((data ?? []) as Record<string, unknown>[]).map(toAssessment);
-}
-
-/** The most recent earlier session's self-assessment, to show what changed. */
-export function previousAssessment(
-  current: SessionRow, sessions: SessionRow[], assessments: SelfAssessment[],
-): { session: SessionRow; assessment: SelfAssessment } | null {
-  const byId = new Map(assessments.map((a) => [a.session_id, a]));
-  const earlier = sessions
-    .filter((s) => s.id !== current.id && byId.has(s.id) &&
-      (s.session_date < current.session_date || (s.session_date === current.session_date && s.created_at < current.created_at)))
-    .sort((a, b) => b.session_date.localeCompare(a.session_date) || b.created_at.localeCompare(a.created_at));
-  return earlier[0] ? { session: earlier[0], assessment: byId.get(earlier[0].id)! } : null;
+  return ((data ?? []) as unknown as Record<string, unknown>[]).map(toAssessment);
 }
 
 /** Explains a missing database migration instead of showing a raw PostgREST error. */

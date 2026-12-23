@@ -45,7 +45,7 @@ describe("Peer feedback (owner)", () => {
     fireEvent.click(within(skills).getByRole("button", { name: "Dinking" })); // tap again to remove
     expect(within(skills).getByRole("button", { name: "Dinking" }).getAttribute("aria-pressed")).toBe("false");
     expect((within(skills).getByRole("button", { name: "Volleys & hands" }) as HTMLButtonElement).disabled).toBe(false);
-    expect(within(sheet).getByText("Your ratings, journal and plan stay private.")).toBeTruthy();
+    expect(within(sheet).getByText("Your check-in, journal and plan stay private.")).toBeTruthy();
     expect(within(sheet).getByRole("switch", { name: "Share the video" }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(within(sheet).getByRole("button", { name: "Send to Kyle" }));
     await waitFor(() => expect(rpc).toHaveBeenCalledWith("share_session",
@@ -92,7 +92,7 @@ describe("Peer feedback (owner)", () => {
     ]);
     render(<PeerFeedback sb={sb} sessionId="s1" hasVideo selfRatings={{ dinking: 4, serve: 3 }} peerRatings={[kyle("dinking", 2), kyle("serve", 3)]}
       goalSkills={[]} onWatch={onWatch} />);
-    const list = await screen.findByRole("list", { name: "You vs Kyle" });
+    const list = await screen.findByRole("list", { name: "Kyle's ratings" });
     expect(within(list).getByText("Kyle rated this 2 lower than you")).toBeTruthy();
     expect(within(list).getByText("You agree")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Watch at 2:14" }));

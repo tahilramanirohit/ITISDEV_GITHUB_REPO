@@ -4,9 +4,10 @@
 // call its functions and turn its errors into plain messages.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BuddyLevel } from "./buddy";
-import type { PlayFormat, SessionContext } from "./types";
+import type { PlayFormat, SessionContext, SessionRow } from "./types";
 import type { SelfSkill } from "../coaching/selfAssessment";
 import type { PeerRating } from "../coaching/peerFeedback";
+import { sessionTrack, type TrackRating } from "../coaching/tracks";
 
 export type PartnerLink = {
   id: string;
@@ -169,12 +170,17 @@ export async function rateSharedSkill(sb: SupabaseClient, sessionId: string, ski
   await rpc<null>(sb, "rate_shared_skill", { p_session_id: sessionId, p_skill: skill, p_rating: rating });
 }
 
-/** Every peer rating of the player's sessions, for Progress (read straight from the table: owners can). */
-export async function listMyPeerRatings(sb: SupabaseClient, userId: string): Promise<{ skill: string; rating: number; updated_at: string }[]> {
-  const { data, error } = await sb.from("peer_ratings").select("skill, rating, updated_at").eq("owner_id", userId)
+/** Every rating other players gave the player's sessions, with each session's track (owners can read the table). */
+export async function listMyPeerRatings(sb: SupabaseClient, userId: string): Promise<TrackRating[]> {
+  const { data, error } = await sb.from("peer_ratings").select("session_id, author_id, skill, rating, updated_at").eq("owner_id", userId)
     .order("updated_at", { ascending: false }).limit(500);
   if (error) throw new Error(error.message);
-  return data ?? [];
+  const rows = (data ?? []) as Omit<TrackRating, "track">[];
+  if (!rows.length) return [];
+  const sessions = await sb.from("sessions").select("id, session_context, play_format").in("id", [...new Set(rows.map((r) => r.session_id))]);
+  if (sessions.error) throw new Error(sessions.error.message);
+  const track = new Map(((sessions.data ?? []) as Pick<SessionRow, "id" | "session_context" | "play_format">[]).map((s) => [s.id, sessionTrack(s)]));
+  return rows.flatMap((r) => track.has(r.session_id) ? [{ ...r, track: track.get(r.session_id)! }] : []);
 }
 
 export async function listSharedWithMe(sb: SupabaseClient): Promise<SharedSession[]> {

@@ -23,7 +23,7 @@ describe("SessionCard", () => {
     expect(screen.getByTitle("11-7, 11-9").textContent).toBe("11–7");
     expect(screen.getByText(/with Ana$/)).toBeTruthy();
     expect(screen.getByLabelText("Kirk, Ana Reyes, Ben Cruz")).toBeTruthy();
-    expect(screen.getByText("Rate yourself")).toBeTruthy();
+    expect(screen.getByText("Check in")).toBeTruthy();
   });
 });
 

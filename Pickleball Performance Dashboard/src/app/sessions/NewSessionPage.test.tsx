@@ -22,7 +22,7 @@ function fakeSupabase(profile: Record<string, unknown> | null = null) {
   return { sb: { from } as unknown as SupabaseClient, inserts };
 }
 
-function renderPage(sb: SupabaseClient, url = "/new?mode=self") {
+function renderPage(sb: SupabaseClient, url = "/new") {
   render(<MemoryRouter initialEntries={[url]}><Routes>
     <Route path="/new" element={<NewSessionPage sb={sb} userId="u1" />} />
     <Route path="/sessions/:id" element={<p>Opened session</p>} />
@@ -30,28 +30,30 @@ function renderPage(sb: SupabaseClient, url = "/new?mode=self") {
 }
 
 describe("NewSessionPage", () => {
-  it("moves on with one tap on how to review it, without asking for a name or date", async () => {
-    const { sb } = fakeSupabase();
+  it("is one page: competition or practice first, without asking for a rating, name or date", async () => {
+    const { sb, inserts } = fakeSupabase();
     renderPage(sb, "/new");
-    expect(screen.queryByText(/minutes/)).toBeNull();
-    fireEvent.click(await screen.findByRole("button", { name: /Rate my own game/ }));
-    expect(await screen.findByRole("radiogroup", { name: "Session kind" })).toBeTruthy();
+    expect((await screen.findByRole("radio", { name: "Competition" })).getAttribute("aria-checked")).toBe("true");
+    expect(screen.queryByRole("slider")).toBeNull();
     expect(screen.queryByLabelText(/^Name/)).toBeNull();
-    expect(screen.queryByLabelText(/^Date/)).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Practice" }));
+    fireEvent.click(screen.getByRole("button", { name: "Drills" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save and get feedback" }));
+    expect(await screen.findByText("Opened session")).toBeTruthy();
+    expect(inserts[0].row).toMatchObject({ session_context: "drill", play_format: "drill_other", review_mode: "self" });
   });
 
   it("logs a tournament match with its result and named players", async () => {
     const { sb, inserts } = fakeSupabase();
     renderPage(sb);
-    fireEvent.click(await screen.findByRole("radio", { name: /Tournament/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Tournament" }));
     fireEvent.change(screen.getByLabelText("Tournament"), { target: { value: "Manila Open" } });
     fireEvent.click(screen.getByRole("button", { name: "Semifinal" }));
     fireEvent.click(screen.getByRole("radio", { name: "Won" }));
     fireEvent.change(screen.getByLabelText("Score by game"), { target: { value: "11-7, 11-9" } });
     fireEvent.change(screen.getByLabelText("Partner name"), { target: { value: "Ana" } });
     fireEvent.change(screen.getByLabelText("Opponent 1 name"), { target: { value: "Ben" } });
-    fireEvent.click(screen.getByRole("checkbox", { name: "Shot outcomes" }));
-    fireEvent.click(screen.getByRole("button", { name: "Start rating" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save and get feedback" }));
 
     expect(await screen.findByText("Opened session")).toBeTruthy();
     expect((inserts[0].row as Record<string, unknown>).actual_start_at).toBeTruthy();
@@ -68,10 +70,10 @@ describe("NewSessionPage", () => {
   it("starts from saved default settings and sends no tournament fields for solo practice", async () => {
     const { sb, inserts } = fakeSupabase({ id: "u1", main_goals: ["shot_technique"], default_session_kind: "solo", default_play_format: "ball_machine" });
     renderPage(sb);
-    await waitFor(() => expect(screen.getByRole("radio", { name: /Solo/ }).getAttribute("aria-checked")).toBe("true"));
-    expect(screen.getByRole("radio", { name: "Ball machine" }).getAttribute("aria-checked")).toBe("true");
+    await waitFor(() => expect(screen.getByRole("radio", { name: "Practice" }).getAttribute("aria-checked")).toBe("true"));
+    expect(screen.getByRole("button", { name: "Ball machine" }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByLabelText("Partner name")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Start rating" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save and get feedback" }));
     expect(await screen.findByText("Opened session")).toBeTruthy();
     const row = inserts[0].row as Record<string, unknown>;
     expect(row).toMatchObject({ play_format: "ball_machine", improvement_goals: ["shot_technique"] });
@@ -86,7 +88,7 @@ describe("NewSessionPage", () => {
 describe("logging a buddy session", () => {
   it("fills in the buddy, format and date from the Buddy link", async () => {
     const { sb } = fakeSupabase({ id: "u1", default_session_kind: "solo", default_play_format: "wall_practice" });
-    renderPage(sb, "/new?mode=self&with=Kyle&date=2026-11-06&context=practice&format=doubles");
+    renderPage(sb, "/new?with=Kyle&date=2026-11-06&context=practice&format=doubles");
     expect(await screen.findByLabelText("Partner name")).toHaveProperty("value", "Kyle");
     // The saved defaults (solo practice) do not override the buddy session.
     await waitFor(() => expect(screen.getByLabelText("Partner name")).toHaveProperty("value", "Kyle"));

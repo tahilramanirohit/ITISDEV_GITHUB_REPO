@@ -7,7 +7,7 @@ import { PickleProLogo } from "../shell/primitives";
 const SECTIONS: { title: string; items: string[] }[] = [
   { title: "Your data choices", items: [
     "Keeping your profile, games and ratings is required to use PicklePro. Your consent version, date and optional choices are saved with your profile.",
-    "Performance analytics is optional and starts off. Enable it in Settings for cross-game trends, win rate and progress comparisons. Logging games, rating skills and your session practice plan stay available.",
+    "Performance analytics is optional and starts off. Enable it in Settings for cross-game trends, win rate and progress comparisons. Logging games, checking in and your session practice plan stay available.",
     "Helping our research is optional and starts off. Only players who opt in may have their data used without their name in the PicklePro study. You can change both optional choices in Settings.",
   ] },
   {
@@ -16,14 +16,14 @@ const SECTIONS: { title: string; items: string[] }[] = [
       "Your account: email address. Passwords are handled by our sign-in provider (Supabase) and are never visible to the app.",
       "Your profile and setup answers: name, experience, level, goals, starting skill ratings and default settings.",
       "Your sessions: date, type, format, tournament details and the names you type for partners or opponents. Those names are not linked to anyone's account.",
-      "Your self-ratings and wrap-up answers, and the private Journal: warm-up, sleep, readiness, exertion, soreness and reflections. Journal entries are context for you, not medical scores.",
+      "Your check-ins, goals, any skill ratings you gave yourself before, and ratings from players you asked, and the private Journal: warm-up, sleep, readiness, exertion, soreness and reflections. Journal entries are context for you, not medical scores.",
       "Videos you upload, the analysis results (player and ball positions, player thumbnails, court lines, shot suggestions), and a record that you confirmed recording consent.",
     ],
   },
   {
     title: "Who can see it",
     items: [
-      "Your sessions are private unless you choose to ask a partner for feedback. They see the session name and date, the skill you chose, and the video only if you share it. Your own ratings, journal and plan stay private.",
+      "Your sessions are private unless you choose to ask a partner for feedback. They see the session name and date, the skill you chose, and the video only if you share it. Your check-in, goals, journal and plan stay private.",
       "The PicklePro project team runs the database and the computer that analyzes videos, so team members with administrator access can reach stored data to operate and fix the prototype.",
       "PicklePro is a research prototype from a DLSU capstone project (CAPIT-01). Ask the project team how data is used in the study before you take part.",
     ],

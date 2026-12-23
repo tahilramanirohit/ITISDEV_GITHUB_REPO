@@ -1,10 +1,8 @@
 import { sessionKind, type MatchResult, type SessionKind, type SessionRow } from "../api/types";
 import type { SelfAssessment } from "../api/selfAssessment";
-import { MIN_RATED_SKILLS, SELF_SKILLS, type ErrorLevel, type SelfRatings, type SelfSkill } from "./selfAssessment";
-
-export const PROGRESS_MODES = ["games", "practice", "all"] as const;
-export type ProgressMode = (typeof PROGRESS_MODES)[number];
-export const MODE_LABELS: Record<ProgressMode, string> = { games: "Games", practice: "Practice", all: "All" };
+import { MIN_RATED_SKILLS, SELF_SKILLS, type ErrorLevel, type SelfRatings } from "./selfAssessment";
+import { parseGameScore } from "./scoreParse";
+import { sessionTrack, type Track } from "./tracks";
 
 /** How many recent games the results card looks at. */
 export const RESULTS_WINDOW = 8;
@@ -15,7 +13,10 @@ export type SessionPoint = {
   date: string;
   title: string;
   kind: SessionKind;
-  /** Average of the rated skills, or null with fewer than MIN_RATED_SKILLS ratings. */
+  track: Track;
+  /** The quick check-in (or an older self-rating) is saved. */
+  checkedIn: boolean;
+  /** History only: average of the player's own ratings from before December 2026, or null with fewer than MIN_RATED_SKILLS ratings. */
   overall: number | null;
   ratings: SelfRatings;
   matchResult: MatchResult | null;
@@ -40,26 +41,14 @@ export function buildPoints(sessions: SessionRow[], assessments: SelfAssessment[
     .sort((a, b) => a.session_date.localeCompare(b.session_date) || a.created_at.localeCompare(b.created_at))
     .map((s) => {
       const a = byId.get(s.id);
+      const score = parseGameScore(s.match_score ?? "");
       return {
-        sessionId: s.id, date: s.session_date, title: s.title, kind: sessionKind(s),
+        sessionId: s.id, date: s.session_date, title: s.title, kind: sessionKind(s), track: sessionTrack(s), checkedIn: !!a,
         overall: averageRating(a?.ratings), ratings: a?.ratings ?? {},
-        matchResult: s.match_result ?? null, gamesPlayed: a?.games_played ?? null, gamesWon: a?.games_won ?? null,
+        matchResult: s.match_result ?? null, gamesPlayed: a?.games_played ?? score?.games_played ?? null, gamesWon: a?.games_played != null ? a.games_won : score?.games_won ?? null,
         errors: a?.unforced_errors ?? null,
       };
     });
-}
-
-/** Games are matches and tournaments; practice is solo work. */
-export function inMode(kind: SessionKind, mode: ProgressMode): boolean {
-  return mode === "all" || (mode === "practice" ? kind === "solo" : kind !== "solo");
-}
-
-export type BaselineSummary = { overall: number; ratings: SelfRatings; setAt: string | null };
-
-/** The onboarding baseline, when it has enough ratings to average. */
-export function baselineSummary(ratings: SelfRatings | null | undefined, setAt?: string | null): BaselineSummary | null {
-  const overall = averageRating(ratings);
-  return overall == null || !ratings ? null : { overall, ratings, setAt: setAt ?? null };
 }
 
 export type GameResults = {
@@ -89,37 +78,4 @@ export function gameResults(points: SessionPoint[], window = RESULTS_WINDOW): Ga
   const errors = levels.length >= 2 ? { levels, latest: levels[levels.length - 1], first: levels[0] } : null;
 
   return { record, gamesWon, errors };
-}
-
-/** The most recent rating of one skill, or null if it was never rated. */
-export function latestRating(points: SessionPoint[], skill: SelfSkill): number | null {
-  for (let i = points.length - 1; i >= 0; i--) {
-    const v = points[i].ratings[skill];
-    if (v != null) return v;
-  }
-  return null;
-}
-
-export type SkillRow = { skill: SelfSkill; base: number; now: number; change: number };
-
-/**
- * Each rated skill from its starting value to its latest. The start is the
- * baseline rating when there is one, else the first session that rated it.
- */
-export function skillRows(points: SessionPoint[], baseline?: SelfRatings | null): SkillRow[] {
-  return SELF_SKILLS.flatMap((skill) => {
-    const values = points.flatMap((p) => (p.ratings[skill] != null ? [p.ratings[skill]!] : []));
-    if (!values.length) return [];
-    const base = baseline?.[skill] ?? values[0];
-    const now = values[values.length - 1];
-    return [{ skill, base, now, change: round1(now - base) }];
-  });
-}
-
-/** Weeks covered by the points, counting the first week. */
-export function weeksCovered(points: Pick<SessionPoint, "date">[]): number {
-  if (!points.length) return 0;
-  const first = Date.parse(points[0].date);
-  const last = Date.parse(points[points.length - 1].date);
-  return Math.max(1, Math.round((last - first) / 604_800_000) + 1);
 }

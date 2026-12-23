@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Pause, Play, SkipBack, SkipForward, X } from "lucide-react";
 import talkingMascotUrl from "../../assets/pickle-mascot@2x.webp";
 import { CoachSpeech, flattenScript, unlockSpeech, type TimingMode } from "../../lib/coaching/coachSpeech";
-import { formatSeconds, scriptSeconds, type CoachScript } from "../../lib/coaching/coachScript";
+import { formatSeconds, scriptSeconds, SOURCE_LABELS, type CoachScript } from "../../lib/coaching/coachScript";
 import { ACTION, INK, LINE_STRONG, ON_ACTION, ON_HERO, ON_STRONG, PICKLE, STRONG } from "../theme";
 import { pressable } from "../shell/primitives";
 
@@ -240,7 +240,7 @@ export function CoachPlayer({ script, isShort, onFull, onClose }: {
               </span>
               <h2 className="text-[clamp(24px,5.4vw,34px)] font-extrabold leading-[1.08] tracking-tight lg:text-[clamp(28px,2.6vw,40px)]">{done ? "Finished" : section?.title}</h2>
               <p className="text-sm font-semibold" style={{ color: "#9fc3ab" }}>
-                {done ? "Replay, or close to read your plan" : firstSource === "video" ? "From your video" : firstSource === "rating" ? "From your ratings" : "Your coach"}
+                {done ? "Replay, or close to read your plan" : firstSource ? SOURCE_LABELS[firstSource] : "Your coach"}
               </p>
             </div>
           </div>
@@ -262,7 +262,7 @@ export function CoachPlayer({ script, isShort, onFull, onClose }: {
                       style={{ color: isCurrent ? "#ffffff" : "rgba(255,255,255,0.34)" }}>
                       {showTag && <span className="mb-2 block w-fit rounded-full px-2.5 py-1 text-[11px] font-extrabold tracking-wide"
                         style={s.source === "video" ? { background: "rgba(120,180,255,0.16)", color: "#a9cdff" } : { background: "rgba(47,191,98,0.18)", color: "#8ee3ad" }}>
-                        {s.source === "video" ? "From your video" : "From your ratings"}</span>}
+                        {SOURCE_LABELS[s.source!]}</span>}
                       {s.words.map((word, w) => said(i, w)
                         ? <span key={w}><span className="coach-word" data-now={isCurrent && w === pos.w ? "" : undefined}
                             style={isCurrent && w === pos.w && playing ? { color: BALL } : undefined}>{word.text}</span> </span>
