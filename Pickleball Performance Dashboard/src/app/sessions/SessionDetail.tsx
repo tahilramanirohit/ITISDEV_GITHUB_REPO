@@ -34,6 +34,7 @@ import { ResultView } from "../analysis/ResultView";
 import { CorrectionReview } from "../analysis/Corrections";
 import { listCorrections, suggestCorrection } from "../../lib/api/corrections";
 import { acceptedPlayer, applyCorrections, coachableResult, type Correction } from "../../lib/analysis/corrections";
+import { RateTeammates } from "../community/RateTeammates";
 import { WhoCanRate } from "./WhoCanRate";
 import type { PreviousSession } from "../analysis/CoachingPanel";
 import { CapturePanel } from "./CapturePanel";
@@ -758,7 +759,8 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
             style={{ border: `1px solid ${BORDER}`, color: "var(--pp-ink)" }}
             onClick={openDetails}>Edit details &amp; players</button>}
         </Card>
-        {sessionKind(session) !== "solo" && <WhoCanRate sb={sb} sessionId={session.id} players={players} />}
+        {session.pairing_id && <RateTeammates sb={sb} pairingId={session.pairing_id} />}
+        {sessionKind(session) !== "solo" && <WhoCanRate sb={sb} sessionId={session.id} players={players} queueGame={!!session.pairing_id} />}
       {detailsDraft && (
           <Card accent={BLUE_SKY}>
             <h2 id="edit-details" className="scroll-mt-24 text-lg font-extrabold">Edit details &amp; players</h2>

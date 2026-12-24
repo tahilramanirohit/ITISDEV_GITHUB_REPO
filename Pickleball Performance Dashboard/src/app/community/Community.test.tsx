@@ -1,0 +1,104 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { PlayDay } from "../../lib/api/community";
+import { ClubsSection } from "./ClubsSection";
+import PlayDayPage from "./PlayDayPage";
+
+afterEach(cleanup);
+
+const q = (id: string, name: string, extra = {}) => ({ id: `e-${id}`, player_id: id, name, level: "intermediate", track: "competition", play_format: "singles", status: "waiting", games_waited: 1, ...extra });
+const g = (extra = {}) => ({ id: "g1", court_no: 2, track: "competition", play_format: "singles", status: "called", score_a: null, score_b: null, reported_side: null,
+  players: [{ player_id: "me", name: "Kim Uy", side: "a", level: "novice", session_id: null }, { player_id: "b", name: "Ben Go", side: "b", level: "novice", session_id: null }], ...extra });
+const base = { id: "d1", community_id: "c1", club: "Kitchen Line", starts_at: new Date().toISOString(), court_count: 2, status: "open", queuemaster_id: null, queuemaster_name: null,
+  level: "novice", is_organizer: false, can_run: false, queue: [], games: [] };
+
+function show(day: object) {
+  const rpc = vi.fn(async (fn: string) => ({ data: fn === "play_day" ? { ...base, ...day } as unknown as PlayDay : fn === "community_people" ? [] : null, error: null }));
+  render(<MemoryRouter initialEntries={["/play/d1"]}><Routes><Route path="/play/:dayId" element={<PlayDayPage sb={{ rpc } as unknown as SupabaseClient} userId="me" />} /></Routes></MemoryRouter>);
+  return rpc;
+}
+
+describe("play day: the player", () => {
+  it("picks practice or competition before joining the queue", async () => {
+    const rpc = show({});
+    const join = await screen.findByRole("button", { name: "Pick a kind of game" }) as HTMLButtonElement;
+    expect(join.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /Practice game/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Join the queue" }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("join_queue", { p_day: "d1", p_track: "practice", p_format: "doubles" }));
+    expect(screen.queryByRole("tab")).toBeNull(); // players don't see the organizer's controls
+  });
+  it("shows the place in line and the games ahead", async () => {
+    show({ queue: [q("a", "Ana"), q("b", "Ben"), q("me", "Kim"), q("c", "Cy")] });
+    expect(await screen.findByText("You're 3rd in line")).toBeTruthy();
+    expect(screen.getByText("1 game ahead of you.")).toBeTruthy();
+  });
+  it("calls the player to a court, then takes the score with their own side first", async () => {
+    show({ games: [g()] });
+    expect(await screen.findByText("Your court is ready")).toBeTruthy();
+    cleanup();
+    const rpc = show({ games: [g({ status: "playing", players: g().players.map((p) => ({ ...p, side: p.side === "a" ? "b" : "a" })) })] });
+    const boxes = await screen.findAllByRole("textbox");
+    expect(boxes[0].closest("label")!.textContent).toContain("Kim");
+    fireEvent.change(boxes[0], { target: { value: "11" } });
+    fireEvent.change(boxes[1], { target: { value: "11" } });
+    fireEvent.click(screen.getByRole("button", { name: /Send to the other side/ }));
+    expect(screen.getByRole("alert").textContent).toMatch(/has a winner/);
+    fireEvent.change(boxes[1], { target: { value: "7" } });
+    fireEvent.click(screen.getByRole("button", { name: /Send to the other side/ }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("report_score", { p_pairing: "g1", p_score_a: 7, p_score_b: 11 })); // Kim is side b
+  });
+  it("lets only the other side confirm a score", async () => {
+    show({ games: [g({ status: "reported", score_a: 11, score_b: 7, reported_side: "a" })] });
+    expect(await screen.findByText("Score sent")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Yes, confirm" })).toBeNull();
+    cleanup();
+    const rpc = show({ games: [g({ status: "reported", score_a: 11, score_b: 7, reported_side: "b" })] });
+    fireEvent.click(await screen.findByRole("button", { name: "Yes, confirm" }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("confirm_score", { p_pairing: "g1" }));
+  });
+});
+
+describe("play day: the queuemaster", () => {
+  const day = { can_run: true, queuemaster_id: "me", queuemaster_name: "Kim", queue: [q("a", "Ana"), q("b", "Ben"), q("c", "Cy")] };
+  it("only runs the queue, and can change the suggestion before calling it", async () => {
+    const rpc = show(day);
+    expect(await screen.findByText("Court 1 is free")).toBeTruthy();
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.queryByText("What are you here for?")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Swap Ben" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Swap with Cy" }));
+    expect(await screen.findByText("Next game, changed by you")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Call to court 1" }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("call_pairing", { p_day: "d1", p_court: 1, p_side_a: ["a"], p_side_b: ["c"] }));
+  });
+  it("moves players in the line", async () => {
+    const rpc = show(day);
+    fireEvent.click(await screen.findByRole("button", { name: "Move or hold Cy" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move to front" }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("move_in_queue", { p_entry: "e-c", p_place: 1 }));
+  });
+});
+
+describe("clubs", () => {
+  const section = (rpc: unknown, adult = true) => render(<MemoryRouter><ClubsSection sb={{ rpc } as unknown as SupabaseClient} adult={adult} onConfirmAge={() => {}} /></MemoryRouter>);
+  it("stays hidden before the database update", async () => {
+    const rpc = vi.fn(async () => ({ data: null, error: { message: "Could not find the function public.my_communities in the schema cache" } }));
+    const { container } = section(rpc);
+    await waitFor(() => expect(rpc).toHaveBeenCalled());
+    expect(container.textContent).toBe("");
+  });
+  it("shows what a club sees before joining it", async () => {
+    const rpc = vi.fn(async (fn: string) => ({ data: fn === "my_communities" ? [] : fn === "community_by_code" ? { name: "Kitchen Line", home_court: null, members: 38, joined: false } : "c1", error: null }));
+    section(rpc);
+    fireEvent.change(await screen.findByLabelText("Club code"), { target: { value: "klc7-m4qx" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find club" }));
+    expect(await screen.findByText(/never sees your videos/)).toBeTruthy();
+    expect(rpc).not.toHaveBeenCalledWith("join_community", expect.anything());
+    fireEvent.click(screen.getByRole("button", { name: "Join club" }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("join_community", { p_code: "KLC7-M4QX" }));
+  });
+});

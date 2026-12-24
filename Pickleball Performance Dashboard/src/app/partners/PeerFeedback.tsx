@@ -113,7 +113,7 @@ function AskSheet({ partners, shares, goalSkills, hasVideo, initialPartner, sess
 export function PeerFeedback({ sb, sessionId, hasVideo, selfRatings, peerRatings, goalSkills, onWatch, onChanged, askFor = null, playedWith = null, sessionTitle = "this session", showAsk = true, part = "all" }: {
   sb: SupabaseClient; sessionId: string; hasVideo: boolean; sessionTitle?: string;
   selfRatings: SelfRatings | null; peerRatings: PeerRating[]; goalSkills: SelfSkill[];
-  /** Open the Ask sheet for this partner straight away (from their card under Players). */
+  /** Open the Ask sheet for this partner straight away (from their card under Community). */
   askFor?: string | null;
   /** The buddy this session was played with: "Ask Jun for feedback?", or invite them as a partner first. */
   playedWith?: { id: string; name: string } | null;
@@ -253,7 +253,7 @@ export function PeerFeedback({ sb, sessionId, hasVideo, selfRatings, peerRatings
             ? <p className="mt-1 text-sm" style={{ color: INK_2 }}>Video partner invite sent. Once {playedWith.name} accepts, you can ask here.</p>
             : buddyLink?.status === "pending"
               ? <p className="mt-1 text-sm" style={{ color: INK_2 }}>{playedWith.name} invited you to be video partners. <a href="#/players?section=partners"
-                  className="font-bold underline" style={{ color: ACCENT_INK }}>Answer in Players → My partners</a>, then ask here.</p>
+                  className="font-bold underline" style={{ color: ACCENT_INK }}>Answer in Community → My partners</a>, then ask here.</p>
               : <>
                   <p className="mt-1 text-sm" style={{ color: INK_2 }}>You and {playedWith.name} are buddies. Partner for video feedback first: they
                     accept once, then you can ask about any session you share.</p>
@@ -286,7 +286,7 @@ export function PeerFeedback({ sb, sessionId, hasVideo, selfRatings, peerRatings
           </li>)}
         </ul>}
         {partners.length === 0 && !error
-          ? <p className="mt-3 text-sm" style={{ color: INK_2 }}>No video partners yet. <a href="#/players?section=partners" className="font-bold underline" style={{ color: ACCENT_INK }}>Partner with a buddy under Players</a> first.</p>
+          ? <p className="mt-3 text-sm" style={{ color: INK_2 }}>No video partners yet. <a href="#/players?section=partners" className="font-bold underline" style={{ color: ACCENT_INK }}>Partner with a buddy under Community</a> first.</p>
           : !error && (askPlayedWith
             // You played with a video partner: ask them straight away (one ask, not two cards).
             ? <>
@@ -309,7 +309,7 @@ export function PeerFeedback({ sb, sessionId, hasVideo, selfRatings, peerRatings
           await shareSession(sb, sessionId, partnerId, skills, withVideo);
           // Rating needs having played: they confirm it on their side before they can rate.
           await tagBuddiesInGame(sb, sessionId, [partnerId]).catch(() => 0);
-          setNotice(`Sent to ${nameOf(partnerId)}. You both find it under Players → Shared.`);
+          setNotice(`Sent to ${nameOf(partnerId)}. You both find it under Community → Shared.`);
           void load();
           onChanged?.();
         }} />}

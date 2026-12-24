@@ -80,7 +80,13 @@ checks(n, upd, needs, ok) as (values
   (19, 'pickleproapp_upgrade_19.sql', 'players in a game can rate it and correct the video',
        to_regclass('public.analysis_corrections') is not null
        and exists (select 1 from pg_proc p join pg_namespace s on s.oid = p.pronamespace
-               where s.nspname = 'public' and p.proname = 'partner_can_rate' and p.prosrc like '%game_tag_can_view%'))
+               where s.nspname = 'public' and p.proname = 'partner_can_rate' and p.prosrc like '%game_tag_can_view%')),
+  -- Running file 19 again puts back its rating rule, without queue games; this catches that.
+  (20, 'pickleproapp_upgrade_20.sql', 'communities, the queue, court pairings and scores',
+       to_regclass('public.communities') is not null and to_regclass('public.pairing_players') is not null
+       and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'sessions' and column_name = 'pairing_id')
+       and exists (select 1 from pg_proc p join pg_namespace s on s.oid = p.pronamespace
+               where s.nspname = 'public' and p.proname = 'partner_can_rate' and p.prosrc like '%played_in_session%'))
 )
 select case when n = 0 then 'Base' else n::text end as "#",
        needs as "What the app needs",

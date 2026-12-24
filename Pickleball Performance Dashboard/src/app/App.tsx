@@ -8,7 +8,7 @@ import { AuthScreen, PasswordRecoveryScreen } from "./auth/AuthScreen";
 import { useAuth } from "./auth/useAuth";
 import { AppShell } from "./shell/AppShell";
 import { NavAvatar } from "./profile/NavAvatar";
-import { useBuddyBadge, useGameShareBadge, usePartnerBadge } from "./buddy/useBuddyBadge";
+import { useBuddyBadge, useCommunityBadge, useGameShareBadge, usePartnerBadge } from "./buddy/useBuddyBadge";
 import { AnalyticsGate, OnboardingAgain, OnboardingGate } from "./onboarding/OnboardingGate";
 import { Card, Notice, WidgetHeader } from "./shell/primitives";
 import { GREEN, ORANGE, WHITE_DIM, WHITE_SUB } from "./theme";
@@ -23,6 +23,8 @@ const SharedGamePage = lazy(() => import("./sessions/SharedGamePage"));
 const NewSessionPage = lazy(() => import("./sessions/NewSessionPage"));
 const ProgressPage = lazy(() => import("./progress/ProgressPage"));
 const PlayersPage = lazy(() => import("./players/PlayersPage"));
+const ClubPage = lazy(() => import("./community/ClubPage"));
+const PlayDayPage = lazy(() => import("./community/PlayDayPage"));
 const SharedReportPage = lazy(() => import("./partners/SharedReportPage"));
 const SessionDetail = lazy(() => import("./sessions/SessionDetail"));
 const ProfilePage = lazy(() => import("./profile/ProfilePage"));
@@ -172,8 +174,12 @@ function SignedInApp({ sb, cfg }: { sb: SupabaseClient; cfg: AppConfig }) {
           <Route path="/progress" element={<AnalyticsGate sb={sb} userId={user.id}><ProgressPage sb={sb} userId={user.id} /></AnalyticsGate>} />
           <Route path="/example" element={<ExamplePage />} />
           <Route path="/tests" element={<TestsPage sb={sb} />} />
+          {/* The Community tab: clubs, then partners, Find and Shared. */}
           <Route path="/players" element={<PlayersPage sb={sb} userId={user.id} />} />
-          {/* Buddy and Partners are one Players tab now; old links still land in the right section. */}
+          <Route path="/community" element={<Navigate to="/players" replace />} />
+          <Route path="/clubs/:clubId" element={<ClubPage sb={sb} userId={user.id} />} />
+          <Route path="/play/:dayId" element={<PlayDayPage sb={sb} userId={user.id} />} />
+          {/* Buddy and Partners are part of the Community tab now; old links still land in the right section. */}
           <Route path="/buddy" element={<Navigate to="/players?section=find" replace />} />
           <Route path="/partners" element={<Navigate to="/players?section=partners" replace />} />
           <Route path="/shared/:sessionId" element={<SharedReportPage sb={sb} userId={user.id} />} />
@@ -192,12 +198,13 @@ function SignedInApp({ sb, cfg }: { sb: SupabaseClient; cfg: AppConfig }) {
   );
 }
 
-/** The app frame for signed-in players: tabs, their photo, and the Players badge (buddy requests and partner invites). */
+/** The app frame for signed-in players: tabs, their photo, and the Community badge (requests, invites, a court that is ready and scores to confirm). */
 function SignedInShell({ sb, userId, right, children }: { sb: SupabaseClient; userId: string; right: ReactNode; children: ReactNode }) {
   const buddyWaiting = useBuddyBadge(sb, userId);
   const partnerWaiting = usePartnerBadge(sb, userId);
+  const clubWaiting = useCommunityBadge(sb, userId);
   const gamesWaiting = useGameShareBadge(sb, userId);
-  return <AppShell tabs avatar={<NavAvatar sb={sb} userId={userId} />} badges={{ "#/players": buddyWaiting + partnerWaiting, "#/sessions": gamesWaiting }}
+  return <AppShell tabs avatar={<NavAvatar sb={sb} userId={userId} />} badges={{ "#/players": buddyWaiting + partnerWaiting + clubWaiting, "#/sessions": gamesWaiting }}
     right={right}>{children}</AppShell>;
 }
 

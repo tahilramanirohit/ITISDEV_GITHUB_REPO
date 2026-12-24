@@ -76,9 +76,9 @@ const TABS = [
   { href: "#/sessions", label: "Sessions", icon: CalendarDays, match: (p: string) => p.startsWith("/sessions") || p.startsWith("/shared-game/") },
   { href: "#/new", label: "Log", icon: Plus, match: (p: string) => p === "/new", primary: true },
   { href: "#/progress", label: "Progress", icon: BarChart3, match: (p: string) => p === "/progress" || p === "/tests" },
-  // Buddy and Partners in one tab: My partners, Find and Shared.
-  { href: "#/players", label: "Players", icon: UsersRound,
-    match: (p: string) => p === "/players" || p === "/buddy" || p === "/partners" || p.startsWith("/shared/") },
+  // Clubs and the queue first, then My partners, Find and Shared.
+  { href: "#/players", label: "Community", icon: UsersRound,
+    match: (p: string) => p === "/players" || p.startsWith("/clubs/") || p.startsWith("/play/") || p === "/buddy" || p === "/partners" || p.startsWith("/shared/") },
   { href: "#/profile", label: "Profile", icon: UserRound, match: (p: string) => p.startsWith("/profile") },
 ] as const;
 
@@ -97,7 +97,7 @@ function BottomTabs({ badges }: { badges?: TabBadges }) {
       style={{ left: "max(14px, env(safe-area-inset-left))", right: "max(14px, env(safe-area-inset-right))",
         bottom: "calc(14px + env(safe-area-inset-bottom))" }}>
       <ul className="mx-auto grid h-[66px] max-w-lg items-center rounded-[24px]"
-        style={{ background: HERO, gridTemplateColumns: "1fr 1fr 76px 1fr 1fr", boxShadow: "0 10px 28px rgba(11,26,19,.35)" }}>
+        style={{ background: HERO, gridTemplateColumns: "1fr 1fr 70px 1fr 1fr", paddingInline: 6, boxShadow: "0 10px 28px rgba(11,26,19,.35)" }}>
         {tabs.map((tab) => {
           const active = tab.match(pathname);
           const Icon = tab.icon;
@@ -115,11 +115,11 @@ function BottomTabs({ badges }: { badges?: TabBadges }) {
             <li key={tab.href}>
               <a href={tab.href} aria-label={count ? `${tab.label}, ${count} waiting` : tab.label}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-[58px] flex-col items-center justify-center gap-[3px] text-xs ${active ? "font-bold" : "font-semibold"} transition-[color,scale] duration-150 ease-out active:scale-[0.94] motion-reduce:transition-none`}
+                className={`flex min-h-[58px] flex-col items-center justify-center gap-[3px] text-[11px] tracking-[-0.01em] ${active ? "font-bold" : "font-semibold"} transition-[color,scale] duration-150 ease-out active:scale-[0.94] motion-reduce:transition-none`}
                 style={{ color: active ? ACTION : "#9fb3a6" }}>
                 <span className="relative"><Icon size={24} strokeWidth={active ? 2.4 : 1.9} aria-hidden="true" />
                   <Badge count={count} label="waiting" /></span>
-                <span aria-hidden="true">{tab.label}</span>
+                <span aria-hidden="true" style={{ fontSize: 11 }}>{tab.label}</span>
               </a>
             </li>
           );

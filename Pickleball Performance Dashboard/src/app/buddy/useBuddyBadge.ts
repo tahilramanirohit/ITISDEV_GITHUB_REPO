@@ -3,6 +3,7 @@ import { useLocation } from "react-router";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { countWaitingRequests } from "../../lib/api/buddy";
 import { countWaitingInvites } from "../../lib/api/partners";
+import { countCommunityWaiting } from "../../lib/api/community";
 import { countPendingGameShares } from "../../lib/api/gameShares";
 
 const CHANGED = "picklepro:buddy-changed";
@@ -13,14 +14,19 @@ export function announceBuddyChange() {
   window.dispatchEvent(new Event(CHANGED));
 }
 
-/** Number of buddy requests waiting for this player's answer, for the Players tab's badge. */
+/** Number of buddy requests waiting for this player's answer, for the Community tab's badge. */
 export function useBuddyBadge(sb: SupabaseClient, userId: string): number {
   return useWaitingBadge(sb, userId, countWaitingRequests);
 }
 
-/** Number of partner invites waiting for this player's answer, for the Players tab's badge. */
+/** Number of partner invites waiting for this player's answer, for the Community tab's badge. */
 export function usePartnerBadge(sb: SupabaseClient, userId: string): number {
   return useWaitingBadge(sb, userId, countWaitingInvites);
+}
+
+/** Courts ready for this player and scores to confirm, for the Community tab's badge. */
+export function useCommunityBadge(sb: SupabaseClient, userId: string): number {
+  return useWaitingBadge(sb, userId, countCommunityWaiting);
 }
 
 /** Number of games buddies shared that wait for this player's answer, for the Sessions tab's badge. */

@@ -10,7 +10,10 @@ import { Card, Notice, pressable } from "../shell/primitives";
  * The people named in this game who can rate it and correct its video: buddies who say they played.
  * Partner or opponent makes no difference.
  */
-export function WhoCanRate({ sb, sessionId, players }: { sb: SupabaseClient; sessionId: string; players: OtherPlayer[] }) {
+export function WhoCanRate({ sb, sessionId, players, queueGame = false }: {
+  sb: SupabaseClient; sessionId: string; players: OtherPlayer[];
+  /** From a club queue: everyone who played can already rate, so asking a buddy only adds the video. */ queueGame?: boolean;
+}) {
   const [buddies, setBuddies] = useState<BuddyLink[] | null>(null);
   const [tags, setTags] = useState<GameTag[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -27,8 +30,8 @@ export function WhoCanRate({ sb, sessionId, players }: { sb: SupabaseClient; ses
     finally { setBusy(false); }
   }
   return <Card>
-    <h2 className="text-base font-bold" style={{ color: INK }}>Who can rate this game</h2>
-    <p className="mt-0.5 text-sm" style={{ color: INK_2 }}>Partners and opponents who played. They also see the video and can suggest corrections.</p>
+    <h2 className="text-base font-bold" style={{ color: INK }}>{queueGame ? "Share this game" : "Who can rate this game"}</h2>
+    <p className="mt-0.5 text-sm" style={{ color: INK_2 }}>{queueGame ? "Everyone who played can already rate you. Share it with a buddy so they also see the video and can suggest corrections." : "Partners and opponents who played. They also see the video and can suggest corrections."}</p>
     {error && <div className="mt-2"><Notice tone="error">{error}</Notice></div>}
     <ul className="mt-2">
       {players.map((p, i) => {
@@ -36,10 +39,10 @@ export function WhoCanRate({ sb, sessionId, players }: { sb: SupabaseClient; ses
         const tag = buddy ? tags.find((t) => t.tagged_id === buddy.id) : undefined;
         return <li key={`${p.display_name}-${i}`} className="flex min-h-[56px] items-center justify-between gap-3 border-t py-2" style={{ borderColor: LINE }}>
           <p className="min-w-0 text-[15px]"><b className="block truncate" style={{ color: INK }}>{p.display_name}</b>
-            <span className="block text-sm" style={{ color: INK_2 }}>{!buddy ? "Not one of your buddies yet" : tag?.status === "accepted" ? "Can rate and correct"
+            <span className="block text-sm" style={{ color: INK_2 }}>{!buddy ? queueGame ? "Can rate you" : "Not one of your buddies yet" : tag?.status === "accepted" ? "Can rate and correct"
               : tag?.status === "pending" ? "Asked, waiting for an answer" : tag ? "Said no to this game" : p.role === "partner" ? "Partner" : "Opponent"}</span></p>
-          {buddy && !tag && <button type="button" disabled={busy} onClick={() => void invite(buddy.id)} aria-label={`Ask ${p.display_name} to rate`}
-            className={`min-h-[44px] shrink-0 rounded-full px-4 text-sm font-extrabold ${pressable}`} style={{ background: ACTION, color: ON_ACTION }}>Ask to rate</button>}
+          {buddy && !tag && <button type="button" disabled={busy} onClick={() => void invite(buddy.id)} aria-label={queueGame ? `Share with ${p.display_name}` : `Ask ${p.display_name} to rate`}
+            className={`min-h-[44px] shrink-0 rounded-full px-4 text-sm font-extrabold ${pressable}`} style={{ background: ACTION, color: ON_ACTION }}>{queueGame ? "Share" : "Ask to rate"}</button>}
           {!buddy && <a href="#/players" className="inline-flex min-h-[44px] shrink-0 items-center px-2 text-sm font-bold" style={{ color: ACCENT_INK }}>Add buddy</a>}
         </li>;
       })}

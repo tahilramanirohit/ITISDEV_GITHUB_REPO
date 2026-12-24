@@ -99,7 +99,7 @@ function fakeSupabase({ rpcError = null as { message: string } | null, profile =
       }),
       signOut: vi.fn(async () => { listener?.("SIGNED_OUT", null); return { error: null }; }),
     },
-    rpc: vi.fn(async () => ({ data: 4, error: rpcError })),
+    rpc: vi.fn(async (fn: string) => ({ data: fn === "seed_dev_mock_data" ? 4 : null, error: rpcError })),
     from: vi.fn((table: string) => makeQuery(table)),
   };
   return sb;
@@ -116,7 +116,7 @@ describe("dev mode entry", () => {
     // Shown in the desktop sidebar (and on the Profile card on phones).
     expect((await screen.findAllByText("Private guest")).length).toBeGreaterThan(0);
     expect(sb.auth.signInAnonymously).toHaveBeenCalledOnce();
-    expect(sb.rpc).not.toHaveBeenCalled();
+    expect(sb.rpc.mock.calls.map(([fn]) => fn)).not.toContain("seed_dev_mock_data");
     // Sign-out lives on Profile; on phones the avatar in the top bar opens it (Design B).
     fireEvent.click(screen.getByRole("link", { name: "Your profile" }));
     expect(await screen.findByRole("button", { name: "Leave guest session" })).toBeTruthy();
@@ -178,7 +178,7 @@ describe("mobile app layout", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Try with my own video/ }));
     const nav = await screen.findByRole("navigation", { name: "Main" });
     // Design B floating bar: four tabs and the raised "+"; Profile is the avatar in the top bar.
-    for (const name of ["Home", "Sessions", "Log a game", "Progress", "Players"]) {
+    for (const name of ["Home", "Sessions", "Log a game", "Progress", "Community"]) {
       expect(within(nav).getByRole("link", { name })).toBeTruthy();
     }
     expect(within(nav).queryByRole("link", { name: "Profile" })).toBeNull();

@@ -64,6 +64,8 @@ export type SessionRow = {
   match_score?: string | null;
   /** The accepted buddy session this was logged from (buddy-match update). */
   buddy_request_id?: string | null;
+  /** The queue game this came from (community update). */
+  pairing_id?: string | null;
   notes: string | null;
   improvement_goals: ImprovementGoal[];
   positioning_rating: SelfRating | null;

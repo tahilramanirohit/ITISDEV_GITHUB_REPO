@@ -1,4 +1,4 @@
-// Pieces shared by the Players tab's sections: forms and cards moved from the
+// Pieces shared by the Community tab's sections: forms and cards moved from the
 // former Buddy and Partners pages, unchanged in behaviour.
 import { createContext, useContext, useEffect, useMemo, useState, type FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -24,7 +24,7 @@ export function LookingFor({ list }: { list: readonly BuddyPurpose[] }) {
   </span>;
 }
 
-/** Photo paths of the players on the Players tab, loaded once by PlayersPage. */
+/** Photo paths of the players on the Community tab, loaded once by PlayersPage. */
 export const PlayerPhotos = createContext<{ sb: SupabaseClient | null; paths: ReadonlyMap<string, string> }>({ sb: null, paths: new Map() });
 
 /** A player's profile photo, or their initials when there is none. */

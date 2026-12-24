@@ -14,6 +14,7 @@ import { announceBuddyChange } from "../buddy/useBuddyBadge";
 import { useInjury } from "../recovery/RecoveryCard";
 import { JoinCard, PlayerPhotos } from "./parts";
 import { listPlayerPhotos } from "../../lib/api/playerPhotos";
+import { ClubsSection } from "../community/ClubsSection";
 import { FindSection } from "./FindSection";
 import { PeopleSection } from "./PeopleSection";
 import { SharedSection } from "./SharedSection";
@@ -56,7 +57,7 @@ async function loadSessions(sb: SupabaseClient, userId: string): Promise<{ sessi
 }
 
 /**
- * Players: buddies and video partners in one place. You become buddies first (Find → Buddy up,
+ * The Community tab: the player's clubs first, then buddies and video partners in one place. You become buddies first (Find → Buddy up,
  * they accept); a buddy can then become a video partner. My partners lists them with anything
  * waiting for your answer; Find is the Buddy list; Shared holds sessions shared either way,
  * so both players reach the video.
@@ -95,7 +96,7 @@ export default function PlayersPage({ sb, userId }: { sb: SupabaseClient; userId
   }, [sb, userId]);
   useEffect(() => { void load(); }, [load]);
 
-  // Everyone's photo on the Players tab (update 14); initials until then.
+  // Everyone's photo on the Community tab (update 14); initials until then.
   const photoIds = useMemo(() => data ? [...data.players.map((p) => p.player_id), ...(data.buddies ?? []).map((b) => b.other_id),
     ...data.requests.map((r) => r.other_player_id), ...data.links.flatMap((l) => l.other_id ? [l.other_id] : []),
     ...data.shared.map((s) => s.owner_id), ...data.shares.map((s) => s.partner_id)].sort().join(",") : "", [data]);
@@ -147,8 +148,8 @@ export default function PlayersPage({ sb, userId }: { sb: SupabaseClient; userId
     setParams((p) => { const n = new URLSearchParams(p); n.set("section", next); return n; }, { replace: true });
   };
 
-  const hero = <PageHero band eyebrow="Play together, coach each other" title="Players"
-    subtitle="Play with buddies and swap video feedback." />;
+  const hero = <PageHero band eyebrow="Play together, coach each other" title="Community"
+    subtitle="Your club, your partners and shared games." />;
   if (error) return <>{hero}<Notice tone="warn">{error}</Notice></>;
   if (!data) return <>{hero}<p className="text-sm" style={{ color: WHITE_DIM }}>Loading…</p></>;
 
@@ -162,6 +163,7 @@ export default function PlayersPage({ sb, userId }: { sb: SupabaseClient; userId
     {hero}
     <PlayerPhotos.Provider value={photoContext}>
     <Sheet className="space-y-6">
+      <ClubsSection sb={sb} adult={data.buddyReady} onConfirmAge={() => open("find")} />
       <SegmentedTabs label="Players" idBase="players" value={section} onChange={open} tabs={[
         // Counts are in the labels so phones show them too (tab badges are hidden on small screens).
         { value: "partners", label: answerCount ? `My partners (${answerCount})` : "My partners" },
