@@ -355,7 +355,7 @@ export function PreferenceSwitch({ label, detail, checked, onChange, disabled = 
     <div className="min-w-0"><p className="text-base font-bold" style={{ color: INK }}>{label}</p><p className="mt-1 text-sm leading-snug" style={{ color: INK_2 }}>{detail}</p></div>
     <button type="button" role="switch" aria-label={label} aria-checked={checked} disabled={disabled} onClick={onChange}
       style={{ opacity: 1 }} className={`flex min-h-[44px] min-w-[52px] shrink-0 items-center justify-center rounded-full ${pressable}`}>
-      <span className="flex h-7 w-12 items-center rounded-full p-1 transition-colors duration-200" style={{ background: checked ? "var(--pp-green)" : SURFACE_2 }}>
+      <span className="flex h-7 w-12 items-center rounded-full p-1 transition-colors duration-200" style={{ background: checked ? "var(--pp-green)" : LINE_STRONG }}>
         <span className="h-5 w-5 rounded-full transition-transform duration-200 ease-out" style={{ background: "var(--pp-switch-thumb)", transform: checked ? "translateX(1.25rem)" : "none" }} />
       </span>
     </button>

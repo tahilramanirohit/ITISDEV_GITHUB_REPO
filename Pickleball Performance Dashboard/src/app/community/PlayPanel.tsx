@@ -3,12 +3,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { callOffGame, confirmScore, joinQueue, reportScore, setQueueEntry, startGame, type PlayDay } from "../../lib/api/community";
 import { LEVEL_LABELS } from "../../lib/api/buddy";
 import { gamesAhead, names, ordinal, sideOf, suggestGame, type GameFormat, type QueueGame, type Track } from "../../lib/community/queue";
-import { ACCENT_INK, ACTION, ACTION_EDGE, INK, INK_2, LINE, ON_ACTION, SURFACE } from "../theme";
-import { Chip, Notice, PrimaryButton, labelClass, labelStyle, numStyle, pressable } from "../shell/primitives";
+import { Check, Target, Trophy } from "lucide-react";
+import { ACTION, INK, INK_2, LINE, LINE_STRONG, ON_ACTION, SURFACE, SURFACE_2 } from "../theme";
+import { Chip, Notice, PrimaryButton, numStyle, pressable } from "../shell/primitives";
 import { FlatRow, FlatTitle, Statement, flatLine, flatRow } from "../shell/flat";
-import { LinkButton, Quiet, TextButton, count, gameText, kindText, useAct } from "./shared";
+import { LinkButton, Quiet, TextButton, count, formatText, gameText, kindText, useAct } from "./shared";
 import { CompetitionRow } from "./CompetitionsSection";
 import { ScoreForm } from "./ScoreForm";
+import { Court, Scoreline } from "./courtUi";
 
 type Props = { sb: SupabaseClient; day: PlayDay; userId: string; reload: () => Promise<void> };
 export const skipText = (g: QueueGame) => g.round_no ? "Skip your turn? This game goes back to the schedule and is called again later."
@@ -50,7 +52,7 @@ export function PlayPanel({ sb, day, userId, reload }: Props) {
         const own = side === "a" ? g.score_a : g.score_b, theirs = side === "a" ? g.score_b : g.score_a;
         const session = g.players.find((p) => p.player_id === userId)?.session_id;
         const title = own == null ? "Practice game" : `${own > theirs! ? "Won" : "Lost"} ${own}–${theirs}`;
-        const detail = `Against ${team(g, side === "a" ? "b" : "a")}. In your Sessions, where you can rate each other.`;
+        const detail = `Against ${team(g, side === "a" ? "b" : "a")}. Tap to rate each other.`;
         // A player may have deleted the session.
         return session ? <FlatRow key={g.id} title={title} detail={detail} href={`#/sessions/${session}`} />
           : <p key={g.id} className={flatRow} style={flatLine}><b style={{ color: INK }}>{title}</b></p>;
@@ -58,7 +60,7 @@ export function PlayPanel({ sb, day, userId, reload }: Props) {
     </section>}
 
     {others.length > 0 && <section aria-label="Round robins"><FlatTitle>Round robins</FlatTitle>
-      {others.map((c) => <CompetitionRow key={c.id} competition={c} />)}</section>}
+      <div className="space-y-3">{others.map((c) => <CompetitionRow key={c.id} competition={c} />)}</div></section>}
 
     <OnCourt day={day} />
   </div>;
@@ -93,24 +95,25 @@ function CheckIn({ day, busy, again, onJoin }: { day: PlayDay; busy: boolean; ag
   const [track, setTrack] = useState<Track | null>(null);
   const [format, setFormat] = useState<GameFormat>("doubles");
   const leveling = day.competitions?.some((c) => c.kind === "leveling" && c.status === "live");
-  const options: { value: Track; title: string; detail: string }[] = [
-    { value: "competition", title: "Competition game", detail: leveling ? "Counts toward your goals and your level in this club" : "Counts toward your competition goals" },
-    { value: "practice", title: "Practice game", detail: "Try things out. Counts toward your practice goals" },
+  const options: { value: Track; icon: typeof Trophy; title: string; detail: string }[] = [
+    { value: "competition", icon: Trophy, title: "Competition game", detail: leveling ? "Counts toward your goals and your level in this club" : "Counts toward your competition goals" },
+    { value: "practice", icon: Target, title: "Practice game", detail: "Try things out. Counts toward your practice goals" },
   ];
   return <section aria-label="Check in" className="space-y-5">
     <Statement as="h1">{again ? "Play another game?" : "What are you here for?"}</Statement>
     <div className="space-y-3" role="group" aria-label="Kind of game">
       {options.map((o) => {
         const on = track === o.value;
-        return <button key={o.value} type="button" aria-pressed={on} onClick={() => setTrack(o.value)} className={`block w-full rounded-[18px] px-5 py-4 text-left ${pressable}`}
-          style={on ? { background: ACTION, color: ON_ACTION, border: `1px solid ${ACTION_EDGE}` } : { background: SURFACE, color: INK, border: `1px solid ${LINE}` }}>
-          <b className="block text-lg font-extrabold">{o.title}</b><span className="block text-[15px]" style={{ color: on ? ON_ACTION : INK_2 }}>{o.detail}</span></button>;
+        return <button key={o.value} type="button" aria-pressed={on} onClick={() => setTrack(o.value)} className={`flex w-full items-center gap-3.5 rounded-[20px] p-4 text-left ${pressable}`}
+          style={{ background: SURFACE, color: INK, boxShadow: `inset 0 0 0 ${on ? 3 : 1}px ${on ? ACTION : LINE}`, border: "1px solid transparent" }}>
+          <span aria-hidden="true" className="grid h-12 w-12 shrink-0 place-items-center rounded-full transition-colors duration-150" style={on ? { background: ACTION, color: ON_ACTION } : { background: SURFACE_2, color: INK }}><o.icon size={22} strokeWidth={2.25} /></span>
+          <span className="min-w-0 flex-1"><b className="block text-lg font-extrabold leading-tight">{o.title}</b><span className="mt-0.5 block text-[15px] leading-snug" style={{ color: INK_2 }}>{o.detail}</span></span>
+          <span aria-hidden="true" className="grid h-6 w-6 shrink-0 place-items-center rounded-full" style={on ? { background: ACTION, color: ON_ACTION } : { border: `2px solid ${LINE_STRONG}` }}>{on && <Check size={15} strokeWidth={3.5} />}</span></button>;
       })}
     </div>
-    <div><p className={labelClass} style={labelStyle}>Format</p>
-      <div className="flex gap-2">{(["doubles", "singles"] as const).map((f) => <Chip key={f} selected={format === f} onClick={() => setFormat(f)}>{f === "doubles" ? "Doubles" : "Singles"}</Chip>)}</div></div>
-    <Quiet>Your level here is <b style={{ color: INK }}>{LEVEL_LABELS[day.level]}</b>. Your organizer can change it.</Quiet>
+    <div className="grid grid-cols-2 gap-2" role="group" aria-label="Format">{(["doubles", "singles"] as const).map((f) => <Chip key={f} className="min-h-[48px]! justify-center" selected={format === f} onClick={() => setFormat(f)}>{formatText(f)}</Chip>)}</div>
     <PrimaryButton disabled={busy || !track} className="w-full" onClick={() => track && onJoin(track, format)}>{busy ? "Joining…" : track ? "Join the queue" : "Pick a kind of game"}</PrimaryButton>
+    <Quiet>You play as <b style={{ color: INK }}>{LEVEL_LABELS[day.level]}</b> in this club. Your organizer sets it.</Quiet>
   </section>;
 }
 
@@ -125,8 +128,8 @@ function Waiting({ day, userId, held, kind, busy, onChange }: { day: PlayDay; us
       <p className="mt-2 text-base" style={{ color: INK_2 }}>{held ? "You keep your place, but nobody calls you until you're back."
         : ahead === null ? `Waiting for more players who want ${kind.toLowerCase()}.` : ahead === 0 ? "Your game is next." : `${count(ahead, "game")} ahead of you.`}</p>
     </div>
-    {!held && next && <div><FlatTitle>Likely next</FlatTitle>
-      <p className="text-base font-bold" style={{ color: INK }}>{names(next.a)} <span className="font-normal" style={{ color: INK_2 }}>against</span> {names(next.b)}</p>
+    {!held && next && <div className="space-y-2"><FlatTitle>Likely next</FlatTitle>
+      <Court label="Likely next game" size={next.play_format === "doubles" ? 2 : 1} a={next.a} b={next.b} me={userId} />
       <Quiet>{kindText(next)}. The organizer can change it.</Quiet></div>}
     <Quiet>Keep this page open. PicklePro can't send phone notifications yet.</Quiet>
     <div className="flex flex-wrap gap-3">
@@ -142,15 +145,15 @@ export function LiveGame({ game, kind, userId, busy, onStart, onSkip, onScore }:
   const other = side === "a" ? "b" : "a";
   const called = game.status === "called";
   return <section aria-label="Your game" className="space-y-5">
-    <div className="rounded-[24px] p-5" role={called ? "status" : undefined} style={called ? { background: ACTION, color: ON_ACTION } : { background: SURFACE, color: INK, border: `1px solid ${LINE}` }}>
-      <h1 className="text-xl font-extrabold">{called ? "Your court is ready" : "You're on court"}</h1>
-      <p className="mt-1 text-[84px] leading-[0.9]" style={{ ...numStyle, color: called ? ON_ACTION : ACCENT_INK }}><span className="mr-2 text-[32px]">Court </span>{game.court_no}</p>
-      <dl className="mt-3 space-y-1 text-base"><div><dt className="inline">Your side: </dt><dd className="inline font-extrabold">{team(game, side)}</dd></div>
-        <div><dt className="inline">Other side: </dt><dd className="inline font-extrabold">{team(game, other)}</dd></div></dl>
-      <p className="mt-1 text-[15px]">{kind}</p>
+    <div className="rounded-[26px] p-4" role={called ? "status" : undefined} style={called ? { background: ACTION, color: ON_ACTION } : { background: SURFACE, color: INK, border: `1px solid ${LINE}` }}>
+      <div className="flex items-end justify-between gap-3 px-1 pb-3"><div className="min-w-0"><h1 className="text-2xl font-extrabold leading-tight tracking-[-0.02em]">{called ? "Your court is ready" : "You're on court"}</h1>
+        <p className="mt-1 text-[15px] leading-snug">{kind}</p></div>
+        <p className="shrink-0 text-center"><span className="block text-sm font-bold">Court</span><span className="block text-[68px] leading-[0.82]" style={numStyle}>{game.court_no}</span></p></div>
+      <Court label={`You and ${names(game.players.filter((p) => p.side === side && p.player_id !== userId)) || "nobody else"} against ${team(game, other)}`} size={game.play_format === "doubles" ? 2 : 1} me={userId}
+        a={game.players.filter((p) => p.side === side)} b={game.players.filter((p) => p.side === other)} />
+      {called && <PrimaryButton disabled={busy} className="mt-4 w-full" style={{ background: ON_ACTION, color: ACTION, borderColor: ON_ACTION }} onClick={onStart}>We're on court</PrimaryButton>}
     </div>
-    {called ? <div className="space-y-2"><PrimaryButton disabled={busy} className="w-full" onClick={onStart}>We're on court</PrimaryButton>
-      <TextButton disabled={busy} onClick={onSkip}>Skip my turn</TextButton></div>
+    {called ? <div className="text-center"><TextButton disabled={busy} onClick={onSkip}>Skip my turn</TextButton></div>
       : <div className="space-y-3"><FlatTitle>Final score</FlatTitle><ScoreForm key={game.id} game={game} mine={side} busy={busy} action="Send to the other side to confirm" onSave={onScore} /></div>}
   </section>;
 }
@@ -159,7 +162,7 @@ function OnCourt({ day }: { day: PlayDay }) {
   const live = day.games.filter((g) => g.status === "called" || g.status === "playing");
   if (!live.length) return null;
   return <section aria-label="On court now"><FlatTitle>On court now</FlatTitle>
-    <ul>{live.map((g) => <li key={g.id} className={flatRow} style={flatLine}><span className="min-w-0"><b className="block text-base" style={{ color: INK }}>Court {g.court_no}</b>
-      <span className="block text-[15px]" style={{ color: INK_2 }}>{team(g, "a")} against {team(g, "b")}</span></span>
-      <span className="shrink-0 text-[15px]" style={{ color: INK_2 }}>{g.status === "called" ? "Called" : "Playing"}</span></li>)}</ul></section>;
+    <ul className="space-y-3">{live.map((g) => <li key={g.id} className="rounded-[18px] px-4 py-3" style={{ background: SURFACE, border: `1px solid ${LINE}` }}>
+      <p className="mb-2 text-sm" style={{ color: INK_2 }}><b style={{ color: INK }}>Court {g.court_no}</b> · {g.status === "called" ? "Called" : "Playing"}</p>
+      <Scoreline a={g.players.filter((p) => p.side === "a")} b={g.players.filter((p) => p.side === "b")} /></li>)}</ul></section>;
 }

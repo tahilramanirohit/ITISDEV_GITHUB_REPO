@@ -84,6 +84,11 @@ export function TextButton({ children, onClick, disabled, danger = false, label 
     className={`-ml-2 inline-flex min-h-[44px] items-center px-2 text-[15px] font-bold ${pressable}`} style={{ color: danger ? DANGER : ACCENT_INK }}>{children}</button>;
 }
 
+/** A round button with an icon, for a small action beside a row. */
+export function IconButton({ children, onClick, disabled, label }: { children: ReactNode; onClick: () => void; disabled?: boolean; label: string }) {
+  return <button type="button" onClick={onClick} disabled={disabled} aria-label={label} className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${pressable}`} style={{ color: INK_2 }}>{children}</button>;
+}
+
 /** A medium outlined button for rows and cards. */
 export function SmallButton({ children, onClick, disabled, label }: { children: ReactNode; onClick: () => void; disabled?: boolean; label?: string }) {
   return <button type="button" onClick={onClick} disabled={disabled} aria-label={label}

@@ -5,14 +5,16 @@ import {
   type ClubMember, type PlayDay,
 } from "../../lib/api/community";
 import { LEVEL_LABELS } from "../../lib/api/buddy";
-import { freeCourts, names, sameKind, suggestGame, type Lineup, type QueueEntry, type QueueGame } from "../../lib/community/queue";
-import { ACTION, INK, INK_2, ON_ACTION } from "../theme";
-import { Card, Chip, Notice, PrimaryButton, fieldStyle, labelClass, labelStyle } from "../shell/primitives";
+import { freeCourts, sameKind, suggestGame, type Lineup, type QueueEntry, type QueueGame } from "../../lib/community/queue";
+import { ArrowLeftRight, ChevronRight } from "lucide-react";
+import { ACCENT_INK, INK, INK_2, INK_3, LINE } from "../theme";
+import { Chip, Notice, PrimaryButton, fieldStyle, labelClass, labelStyle, numStyle, pressable } from "../shell/primitives";
 import { FlatTitle, Statement, flatLine, flatRow } from "../shell/flat";
 import { BottomSheet } from "../shell/BottomSheet";
 import { Quiet, SmallButton, Stepper, TextButton, count, gameText, kindText, useAct } from "./shared";
 import { CompetitionRow, CompetitionsSection } from "./CompetitionsSection";
 import { ScoreForm } from "./ScoreForm";
+import { Court, Face, Panel, Scoreline } from "./courtUi";
 
 type Sheet = { kind: "entry"; id: string } | { kind: "swapNext"; out: string } | { kind: "game"; id: string } | { kind: "swapLive"; id: string; out: string } | null;
 type Ids = { a: string[]; b: string[] };
@@ -77,25 +79,19 @@ export function RunPanel({ sb, day, userId, reload }: { sb: SupabaseClient; day:
 
     {playing.length > 0 && <section aria-label="Round robin now"><FlatTitle>Round robin now</FlatTitle>{playing.map((c) => <CompetitionRow key={c.id} competition={c} />)}</section>}
 
-    <Card>
-      <h2 className="text-lg font-extrabold" style={{ color: INK }}>{draft && applyDraft(draft, day.queue) ? "Next game, changed by you" : "Suggested next game"}</h2>
+    <Panel label="Next game">
+      <h2 className="text-lg font-extrabold leading-tight" style={{ color: INK }}>{draft && applyDraft(draft, day.queue) ? "Next game, changed by you" : "Suggested next game"}</h2>
       {next ? <>
-        <Quiet>{leveling && next.track === "competition" ? `Leveling game, ${next.play_format}` : kindText(next)} · longest wait first, closest levels</Quiet>
-        {(["a", "b"] as const).map((s, i) => <div key={s} className={i ? "mt-2" : "mt-3"}>
-          <p className="text-sm font-bold" style={{ color: INK_2 }}>Side {i + 1}</p>
-          <ul>{next[s].map((p) => <li key={p.id} className="flex min-h-[52px] items-center justify-between gap-3">
-            <span className="min-w-0"><b className="block truncate text-base" style={{ color: INK }}>{p.name}</b><span className="block text-sm" style={{ color: INK_2 }}>{LEVEL_LABELS[p.level]} · {p.games_waited ? `waited ${count(p.games_waited, "game")}` : "just joined"}</span></span>
-            <SmallButton label={`Swap ${p.name}`} onClick={() => show({ kind: "swapNext", out: p.player_id })}>Swap</SmallButton></li>)}</ul>
-        </div>)}
-        {free.length > 1 && <div className="mt-3"><p className={labelClass} style={labelStyle}>Court</p>
-          <div className="flex flex-wrap gap-2">{free.map((n) => <Chip key={n} className="min-w-[52px] justify-center" label={`Court ${n}`} selected={n === chosen} onClick={() => setCourt(n)}>{n}</Chip>)}</div></div>}
-        <PrimaryButton disabled={busy || chosen === undefined} className="mt-4 w-full" onClick={() => void call()}>{chosen === undefined ? "Waiting for a free court" : busy ? "Calling…" : `Call to court ${chosen}`}</PrimaryButton>
-        <div className="mt-1 flex flex-wrap gap-x-3">
+        <Quiet>{leveling && next.track === "competition" ? `Leveling game, ${next.play_format}` : kindText(next)} · tap a player to swap</Quiet>
+        <div className="mt-3"><Court label="Next game" size={next.play_format === "doubles" ? 2 : 1} onPick={(out) => show({ kind: "swapNext", out })}
+          a={next.a.map((p) => ({ ...p, detail: LEVEL_LABELS[p.level] }))} b={next.b.map((p) => ({ ...p, detail: LEVEL_LABELS[p.level] }))} /></div>
+        <CallBar free={free} court={chosen} busy={busy} onCourt={setCourt} onCall={() => void call()} />
+        <div className="mt-1 flex flex-wrap justify-center gap-x-3">
           {suggestGame(day.queue, day.games, skip + 1) && <TextButton onClick={() => { setDraft(null); setSkip(skip + 1); }}>Suggest another</TextButton>}
           {(skip > 0 || draft) && <TextButton onClick={() => { setDraft(null); setSkip(0); }}>Back to first suggestion</TextButton>}
         </div>
       </> : <Quiet>Not enough players waiting for the same kind of game. Singles needs 2 and doubles needs 4.</Quiet>}
-    </Card>
+    </Panel>
 
     <Scores games={reported} onEdit={(id) => show({ kind: "game", id })} />
     <Courts live={live} onEdit={(id) => show({ kind: "game", id })} />
@@ -103,13 +99,13 @@ export function RunPanel({ sb, day, userId, reload }: { sb: SupabaseClient; day:
     <section aria-label="Waiting">
       <FlatTitle note={count(day.queue.length, "player")}>Waiting</FlatTitle>
       {!day.queue.length && <Quiet>Nobody is waiting. Players check in from their own phones.</Quiet>}
-      <ol>{day.queue.map((q, i) => <li key={q.id} className={flatRow} style={flatLine}>
-        <span className="flex min-w-0 items-center gap-3">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[15px] font-extrabold tabular-nums" style={inNext.some((p) => p.id === q.id) ? { background: ACTION, color: ON_ACTION } : { background: "var(--pp-surface-2)", color: INK }}>{i + 1}</span>
+      <ol>{day.queue.map((q, i) => <li key={q.id}><button type="button" aria-label={`Move or hold ${q.name}`} onClick={() => show({ kind: "entry", id: q.id })} className={`${flatRow} ${pressable}`} style={flatLine}>
+        <span className="flex min-w-0 items-center gap-3" style={{ opacity: q.status === "held" ? 0.75 : 1 }}>
+          <span className="w-6 shrink-0 text-center text-[22px] leading-none" style={{ ...numStyle, color: INK }}>{i + 1}</span><Face name={q.name} />
           <span className="min-w-0"><b className="block truncate text-base" style={{ color: INK }}>{q.name}</b>
-            <span className="block text-sm" style={{ color: INK_2 }}>{q.status === "held" ? "Resting · " : ""}{LEVEL_LABELS[q.level]} · {kindText(q)}</span></span>
+            <span className="block text-sm" style={{ color: INK_2 }}>{q.status === "held" ? "Resting" : inNext.some((p) => p.id === q.id) ? "In the next game" : kindText(q)} · {LEVEL_LABELS[q.level]}</span></span>
         </span>
-        <SmallButton label={`Move or hold ${q.name}`} onClick={() => show({ kind: "entry", id: q.id })}>Edit</SmallButton>
+        <ChevronRight size={20} aria-hidden="true" className="shrink-0" style={{ color: INK_3 }} /></button>
       </li>)}</ol>
     </section>
 
@@ -163,6 +159,15 @@ export function RunPanel({ sb, day, userId, reload }: { sb: SupabaseClient; day:
   }
 }
 
+/** Pick a free court and send the game there. */
+export function CallBar({ free, court, busy, onCourt, onCall }: { free: number[]; court: number | undefined; busy: boolean; onCourt: (n: number) => void; onCall: () => void }) {
+  return <div className="mt-3 space-y-3">
+    {free.length > 1 && <div role="group" aria-label="Court" className="flex items-center gap-2 overflow-x-auto" style={{ scrollbarWidth: "none" }}><span className="mr-1 text-[15px] font-bold" style={{ color: INK }}>Court</span>
+      {free.map((n) => <Chip key={n} className="min-w-[48px] justify-center" label={`Court ${n}`} selected={n === court} onClick={() => onCourt(n)}>{n}</Chip>)}</div>}
+    <PrimaryButton disabled={busy || court === undefined} className="w-full" onClick={onCall}>{court === undefined ? "Waiting for a free court" : busy ? "Calling…" : `Call to court ${court}`}</PrimaryButton>
+  </div>;
+}
+
 /** Whoever runs the day looks after one game: start it, settle its score, swap players or call it off. */
 export function GameSheet({ sb, game, kind, busy, failed, act, onSwap, onClose }: {
   sb: SupabaseClient; game: QueueGame; kind: string; busy: boolean; failed: ReactNode; act: (fn: () => Promise<unknown>) => Promise<boolean>;
@@ -176,9 +181,8 @@ export function GameSheet({ sb, game, kind, busy, failed, act, onSwap, onClose }
     {game.status === "called" && <PrimaryButton disabled={busy} className="w-full" onClick={() => void act(() => startGame(sb, game.id))}>They're on court</PrimaryButton>}
     {(game.status === "playing" || game.status === "reported") && <><Quiet>The score you enter counts right away.</Quiet>
       <ScoreForm game={game} busy={busy} action="Save the score" onSave={(a, b) => void act(() => reportScore(sb, game.id, a, b)).then((ok) => { if (ok) shut(); })} /></>}
-    {onCourt && <ul>{game.players.map((p) => <li key={p.player_id} className={flatRow} style={flatLine}>
-      <span className="min-w-0"><b className="block truncate text-base" style={{ color: INK }}>{p.name}</b><span className="block text-sm" style={{ color: INK_2 }}>Side {p.side === "a" ? 1 : 2}</span></span>
-      {onSwap && <SmallButton label={`Swap ${p.name}`} onClick={() => onSwap(p.player_id)}>Swap</SmallButton>}</li>)}</ul>}
+    {onCourt && <><Court label={onSwap ? "Tap a player to swap" : "Players"} size={game.play_format === "doubles" ? 2 : 1} a={game.players.filter((p) => p.side === "a")} b={game.players.filter((p) => p.side === "b")} onPick={onSwap} />
+      {onSwap && <Quiet>Tap a player to swap them.</Quiet>}</>}
     {onCourt && <TextButton danger disabled={busy} onClick={() => { if (window.confirm(ask)) void act(() => callOffGame(sb, game.id)).then((ok) => { if (ok) shut(); }); }}>{off}</TextButton>}
   </div>}</BottomSheet>;
 }
@@ -188,30 +192,37 @@ function SwapSheet({ name, trade, bench, busy, failed, onPick, onClose }: {
   onPick: (id: string) => Promise<boolean>; onClose: () => void;
 }) {
   return <BottomSheet label={`Swap ${name}`} onClose={onClose}>{(shut) => {
-    const row = (p: { player_id: string; name: string }, detail: string) => <li key={p.player_id} className={flatRow} style={flatLine}>
-      <span className="min-w-0"><b className="block truncate text-base" style={{ color: INK }}>{p.name}</b><span className="block text-sm" style={{ color: INK_2 }}>{detail}</span></span>
-      <SmallButton disabled={busy} label={`Swap with ${p.name}`} onClick={() => void onPick(p.player_id).then((ok) => { if (ok) shut(); })}>Choose</SmallButton></li>;
+    const row = (p: { player_id: string; name: string }, detail: string) => <PickRow key={p.player_id} name={p.name} detail={detail} label={`Swap with ${p.name}`} busy={busy} onClick={() => void onPick(p.player_id).then((ok) => { if (ok) shut(); })} />;
     return <div className="space-y-3 pb-2"><h2 className="text-xl font-extrabold" style={{ color: INK }}>Swap {name} with</h2>{failed}
       <ul>{bench.map((q) => row(q, `${q.status === "held" ? "Resting" : "Waiting"} · ${LEVEL_LABELS[q.level]}`))}{trade.map((p) => row(p, "Change sides"))}</ul>
       {!bench.length && <Quiet>Nobody else is waiting for the same kind of game.</Quiet>}</div>;
   }}</BottomSheet>;
 }
 
+/** One person to choose in a sheet. The whole row is the button. */
+export function PickRow({ name, detail, label, busy, onClick }: { name: string; detail: string; label: string; busy: boolean; onClick: () => void }) {
+  return <li><button type="button" disabled={busy} aria-label={label} onClick={onClick} className={`${flatRow} ${pressable}`} style={flatLine}>
+    <span className="flex min-w-0 items-center gap-3"><Face name={name} /><span className="min-w-0"><b className="block truncate text-base" style={{ color: INK }}>{name}</b><span className="block text-sm" style={{ color: INK_2 }}>{detail}</span></span></span>
+    <ArrowLeftRight size={18} aria-hidden="true" className="shrink-0" style={{ color: INK_3 }} /></button></li>;
+}
+
 export function Courts({ live, onEdit }: { live: QueueGame[]; onEdit: (id: string) => void }) {
   if (!live.length) return null;
-  return <section aria-label="On court now"><FlatTitle>On court now</FlatTitle><ul>{live.map((g) => <GameRow key={g.id} game={g} detail={g.status === "called" ? "Called" : "Playing"} button="Manage" onEdit={onEdit} />)}</ul></section>;
+  return <section aria-label="On court now"><FlatTitle>On court now</FlatTitle><ul className="space-y-3">{live.map((g) => <GameRow key={g.id} game={g} detail={g.status === "called" ? "Called" : "Playing"} button="Manage" onEdit={onEdit} />)}</ul></section>;
 }
 
 export function Scores({ games, onEdit }: { games: QueueGame[]; onEdit: (id: string) => void }) {
   if (!games.length) return null;
   return <section aria-label="Scores to confirm"><FlatTitle>Scores to confirm</FlatTitle><Quiet>The other side confirms these. Step in only if they disagree.</Quiet>
-    <ul className="mt-2">{games.map((g) => <GameRow key={g.id} game={g} detail={`Sent as ${g.score_a}–${g.score_b}`} button="Settle" onEdit={onEdit} />)}</ul></section>;
+    <ul className="mt-2 space-y-3">{games.map((g) => <GameRow key={g.id} game={g} detail="To confirm" button="Settle" onEdit={onEdit} />)}</ul></section>;
 }
 
 function GameRow({ game, detail, button, onEdit }: { game: QueueGame; detail: string; button: string; onEdit: (id: string) => void }) {
-  return <li className={flatRow} style={flatLine}><span className="min-w-0"><b className="block text-base" style={{ color: INK }}>Court {game.court_no} · {detail}</b>
-    <span className="block text-[15px]" style={{ color: INK_2 }}>{names(game.players.filter((p) => p.side === "a"))} against {names(game.players.filter((p) => p.side === "b"))}</span></span>
-    <SmallButton label={`${button} court ${game.court_no}`} onClick={() => onEdit(game.id)}>{button}</SmallButton></li>;
+  const side = (x: "a" | "b") => game.players.filter((p) => p.side === x);
+  const score = game.score_a !== null && game.score_b !== null ? [game.score_a, game.score_b] as [number, number] : null;
+  return <li><button type="button" aria-label={`${button} court ${game.court_no}`} onClick={() => onEdit(game.id)} className={`w-full rounded-[18px] px-4 py-3 text-left ${pressable}`} style={{ background: "var(--pp-surface)", border: `1px solid ${LINE}` }}>
+    <span className="mb-2 flex items-center justify-between text-sm" style={{ color: INK_2 }}><span><b style={{ color: INK }}>Court {game.court_no}</b> · {detail}</span><b className="flex items-center gap-0.5" style={{ color: ACCENT_INK }}>{button}<ChevronRight size={16} aria-hidden="true" /></b></span>
+    <Scoreline a={side("a")} b={side("b")} score={score} /></button></li>;
 }
 
 function DaySettings({ sb, day, busy, act }: { sb: SupabaseClient; day: PlayDay; busy: boolean; act: (fn: () => Promise<unknown>) => Promise<boolean> }) {

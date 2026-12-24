@@ -111,10 +111,10 @@ describe("friendly competitions", () => {
   });
   it("shows a player the next game and the standings from confirmed scores", async () => {
     open({ status: "live", games: [m("1", 1, "me", "b", { status: "confirmed", court_no: 1, score_a: 11, score_b: 5 }), m("2", 1, "c", "d", { status: "reported", court_no: 2, score_a: 11, score_b: 2, reported_side: "a" }), m("3", 2, "b", "c"), m("4", 2, "d", "me")] });
-    expect((await screen.findByRole("region", { name: "Your next game" })).textContent).toMatch(/Round 2: Di against Kim.*About 1 game before it/);
+    expect((await screen.findByRole("region", { name: "Your next game" })).textContent).toMatch(/Round 2.*About 1 game before it.*You.*Di/);
     const rows = within(screen.getByRole("region", { name: "Standings" })).getAllByRole("listitem").map((r) => r.textContent);
-    expect(rows[0]).toMatch(/^1Kim Uy \(you\)1 of 1\+6$/);
-    expect(rows[1]).toMatch(/^2Ben Go0 of 1−6$/);
+    expect(rows[0]).toMatch(/^1KU?Kim Uy \(you\)1 won, 0 lost1–0\+6$/);
+    expect(rows[1]).toMatch(/^2BG?Ben Go0 won, 1 lost0–1−6$/);
     expect(screen.queryByText("Next game")).toBeNull();
   });
   it("the queuemaster calls a game whose players are free", async () => {
@@ -130,7 +130,7 @@ describe("friendly competitions", () => {
   });
   it("only the organizer turns leveling games on, and nothing shows before the database update", async () => {
     const rpc = show({ can_run: true, is_organizer: true, competitions: [] });
-    fireEvent.click(await screen.findByRole("button", { name: "Turn leveling games on" }));
+    fireEvent.click(await screen.findByRole("switch", { name: "Leveling games" }));
     await waitFor(() => expect(rpc).toHaveBeenCalledWith("create_competition", { p_day: "d1", p_kind: "leveling", p_name: null, p_format: null }));
     cleanup();
     show({ can_run: true, is_organizer: true });

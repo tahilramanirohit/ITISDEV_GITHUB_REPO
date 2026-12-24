@@ -302,3 +302,15 @@
   --pp-google-red: #ea4335;
   --pp-switch-thumb: #ffffff;
 }
+
+/* Players arriving on the drawn court (club screens). A transition, so a quick second swap never restarts it. */
+.court-in {
+  transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out);
+}
+@starting-style {
+  .court-in { opacity: 0; transform: scale(0.95); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .court-in { transition: opacity 200ms ease; }
+  @starting-style { .court-in { transform: none; } }
+}
