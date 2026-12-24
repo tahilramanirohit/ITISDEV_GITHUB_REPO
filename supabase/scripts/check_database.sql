@@ -86,7 +86,10 @@ checks(n, upd, needs, ok) as (values
        to_regclass('public.communities') is not null and to_regclass('public.pairing_players') is not null
        and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'sessions' and column_name = 'pairing_id')
        and exists (select 1 from pg_proc p join pg_namespace s on s.oid = p.pronamespace
-               where s.nspname = 'public' and p.proname = 'partner_can_rate' and p.prosrc like '%played_in_session%'))
+               where s.nspname = 'public' and p.proname = 'partner_can_rate' and p.prosrc like '%played_in_session%')),
+  (21, 'pickleproapp_upgrade_21.sql', 'accounts with sessions can be deleted',
+       (select count(*) from pg_trigger t where not t.tgisinternal
+        and t.tgname in ('session_participant_unlink', 'community_member_deleted')) = 2)
 )
 select case when n = 0 then 'Base' else n::text end as "#",
        needs as "What the app needs",

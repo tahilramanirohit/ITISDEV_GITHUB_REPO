@@ -94,4 +94,14 @@ Deletion is performed by the worker: while `python -m picklepro.worker` runs (ei
 
 The upload consent version (`2026-09-29-v4`) is hardcoded both in the SQL policies (`consent_insert_self` and the `session_videos_insert_own` storage policy) and in `UPLOAD_POLICY_VERSION` in `src/lib/api/capture.ts`. To change the consent text, add a migration that recreates both policies with the new version **and** update the constant in the same commit. `capture.test.ts` fails if the constant differs from the latest version found in the migrations.
 
+## Deleting an account
+
+Needs `supabase/scripts/pickleproapp_upgrade_21.sql`. Before it, deleting anyone with a session is refused. This cannot be undone, so confirm the request came from the account's owner first.
+
+1. **Authentication → Users**: find the person by email and copy their user ID.
+2. **Storage → `session-videos`**, then **`profile-photos`**: delete the folder named with that ID, if there is one. Do this first: Supabase refuses to delete a user who still owns files. Use the Storage page, not SQL, or the files stay behind.
+3. **Authentication → Users**: delete the user.
+
+This removes their profile, sessions, ratings, goals and club membership. In other players' games, the name typed for them stays as plain text. If they ran a club, the member who joined first becomes organizer; a club with nobody left is deleted.
+
 [Supabase migration deployment](https://supabase.com/docs/guides/deployment/database-migrations) · [Supabase resumable uploads](https://supabase.com/docs/guides/storage/uploads/resumable-uploads)

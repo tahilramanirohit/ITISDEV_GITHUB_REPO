@@ -4923,3 +4923,42 @@ grant execute on function public.create_community(text, text), public.community_
   public.call_pairing(uuid, smallint, uuid[], uuid[]), public.start_pairing(uuid), public.call_off_pairing(uuid),
   public.swap_pairing_player(uuid, uuid, uuid), public.report_score(uuid, smallint, smallint), public.confirm_score(uuid),
   public.my_communities(), public.community_people(uuid), public.play_day(uuid), public.queue_game_players(uuid), public.community_waiting() to authenticated;
+
+
+-- ════════════════ 20261226090000_account_deletion.sql ════════════════
+
+-- Lets the project team delete an account that has sessions (Authentication -> Users -> Delete).
+-- Before this, clearing the player from their games broke a rule on session_participants
+-- and the whole deletion was refused.
+-- Changes no saved data by itself. Run AFTER 20261225090000_community_queue.sql. Safe to run more than once.
+
+-- A participant whose account is gone becomes an unlinked name again.
+create or replace function public.unlink_deleted_participant() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.player_id is null then new.link_status := 'anonymous'; end if;
+  return new;
+end $$;
+drop trigger if exists session_participant_unlink on public.session_participants;
+create trigger session_participant_unlink before update of player_id on public.session_participants
+  for each row execute function public.unlink_deleted_participant();
+
+-- A club is never left without anyone to run it: the member who joined first becomes organizer,
+-- and a club with no members left is deleted, the same as when the last member leaves.
+create or replace function public.tidy_club_after_deletion() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from public.community_members m where m.community_id = old.community_id and m.status = 'active') then
+    delete from public.communities c where c.id = old.community_id;
+  elsif not exists (select 1 from public.community_members m where m.community_id = old.community_id and m.status = 'active' and m.role = 'organizer') then
+    update public.community_members m set role = 'organizer'
+     where m.community_id = old.community_id and m.player_id = (select x.player_id from public.community_members x
+       where x.community_id = old.community_id and x.status = 'active' order by x.joined_at, x.player_id limit 1);
+  end if;
+  return null;
+end $$;
+drop trigger if exists community_member_deleted on public.community_members;
+create trigger community_member_deleted after delete on public.community_members
+  for each row execute function public.tidy_club_after_deletion();
+
+revoke all on function public.unlink_deleted_participant(), public.tidy_club_after_deletion() from public, anon, authenticated;
