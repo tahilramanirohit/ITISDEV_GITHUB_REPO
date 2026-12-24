@@ -16,7 +16,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
       "Your account: email address. Passwords are handled by our sign-in provider (Supabase) and are never visible to the app.",
       "Your profile and setup answers: name, experience, level, goals, starting skill ratings and default settings.",
       "Your sessions: date, type, format, tournament details and the names you type for partners or opponents. Those names are not linked to anyone's account unless you add a buddy to the game.",
-      "Clubs you join: your membership, your level there, your place in the queue, and the games and scores played on a play day.",
+      "Clubs you join: your membership, your level there, your place in the queue, round robins you sign up for, and the games and scores played on a play day.",
       "Your check-ins, goals, any skill ratings you gave yourself before, and ratings from players you asked, and the private Journal: warm-up, sleep, readiness, exertion, soreness and reflections. Journal entries are context for you, not medical scores.",
       "Videos you upload, the analysis results (player and ball positions, player thumbnails, court lines, shot suggestions), and a record that you confirmed recording consent.",
     ],
@@ -26,7 +26,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
     items: [
       "Your sessions are private unless you choose to ask a partner for feedback. They see the session name and date, the skill you chose, and the video only if you share it. Your check-in, goals, journal and plan stay private.",
       "A buddy you add to a game, partner or opponent, can see its name, date, score, players and video result once they say they played. They can rate how you played and suggest corrections to the video result. You see who sent each one, and a correction counts only after you accept it. Remove the game or the buddy to end their access.",
-      "Members of a club you join see your name, your level in that club, your place in the queue and your games there. People who played a queue game with you can rate it, but they can't open your video, journal, goals or plan. Leaving a club ends its access; games already in your Sessions stay yours.",
+      "Members of a club you join see your name, your level in that club, your place in the queue, your games there and round robin standings. Organizers also see your leveling results. People who played a queue game with you can rate it, but they can't open your video, journal, goals or plan. Leaving a club ends its access; games already in your Sessions stay yours.",
       "The PicklePro project team runs the database and the computer that analyzes videos, so team members with administrator access can reach stored data to operate and fix the prototype.",
       "PicklePro is a research prototype from a DLSU capstone project (CAPIT-01). Ask the project team how data is used in the study before you take part.",
     ],

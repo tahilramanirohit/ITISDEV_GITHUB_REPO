@@ -2,14 +2,15 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  communityErrorText, createPlayDay, formatClubCode, leaveCommunity, listClubMembers, listMyCommunities, renewCommunityCode, setClubMember,
-  type Club, type ClubMember,
+  communityErrorText, createPlayDay, decideLevel, formatClubCode, leaveCommunity, listClubLevels, listClubMembers, listMyCommunities, renewCommunityCode, setClubMember,
+  type Club, type ClubMember, type LevelProgress,
 } from "../../lib/api/community";
 import { BUDDY_LEVELS, LEVEL_LABELS, isoDate } from "../../lib/api/buddy";
 import { INK, INK_2 } from "../theme";
 import { Card, Chip, Notice, PrimaryButton, fieldStyle, labelClass, labelStyle } from "../shell/primitives";
 import { FlatRow, FlatTitle, Statement, flatLine, flatRow } from "../shell/flat";
 import { BottomSheet } from "../shell/BottomSheet";
+import { CompetitionRow } from "./CompetitionsSection";
 import { BackLink, Quiet, SmallButton, Stepper, TextButton, count, dayLabel, useAct } from "./shared";
 
 const DAY_STATUS = { open: "Check-in is open", planned: "Not open yet", closed: "Finished" } as const;
@@ -20,13 +21,15 @@ export default function ClubPage({ sb, userId }: { sb: SupabaseClient; userId: s
   const navigate = useNavigate();
   const [club, setClub] = useState<Club | null | undefined>(undefined);
   const [members, setMembers] = useState<ClubMember[]>([]);
+  const [levels, setLevels] = useState<LevelProgress[]>([]);
   const [problem, setProblem] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
   const [planning, setPlanning] = useState(false);
   const load = useCallback(async () => {
     try {
       const mine = (await listMyCommunities(sb))?.find((c) => c.id === clubId) ?? null;
-      setMembers(mine ? await listClubMembers(sb, clubId) : []);
+      const [people, progress] = mine ? await Promise.all([listClubMembers(sb, clubId), listClubLevels(sb, clubId)]) : [[], []];
+      setMembers(people); setLevels(progress);
       setClub(mine);
       setProblem("");
     } catch (e) { setProblem(communityErrorText(e instanceof Error ? e.message : String(e))); }
@@ -41,7 +44,10 @@ export default function ClubPage({ sb, userId }: { sb: SupabaseClient; userId: s
   const active = members.filter((m) => m.status === "active");
   const removed = members.filter((m) => m.status === "removed");
   const member = members.find((m) => m.player_id === picked);
+  const mine = levels.find((l) => l.player_id === userId);
+  const toDecide = organizer ? levels.filter((l) => l.suggested_level) : [];
   const upcoming = club.days.filter((d) => d.status !== "closed");
+  const robins = club.days.flatMap((d) => (d.competitions ?? []).filter((c) => c.kind === "round_robin").map((c) => ({ ...c, starts_at: d.starts_at })));
   const past = club.days.filter((d) => d.status === "closed");
 
   return <div className="space-y-7">
@@ -49,8 +55,20 @@ export default function ClubPage({ sb, userId }: { sb: SupabaseClient; userId: s
       <BackLink href="#/players">Community</BackLink>
       <Statement as="h1">{club.name}</Statement>
       <p className="mt-2 text-base" style={{ color: INK_2 }}>{[count(club.members, "member"), club.home_court, `you are ${LEVEL_LABELS[club.level]} here`].filter(Boolean).join(" · ")}</p>
+      {mine && <p className="mt-1 text-[15px]" style={{ color: INK_2 }}>{mine.suggested_level ? `Leveling games: won ${mine.won} of your last 5. Your organizer decides if your level changes.` : `Leveling games: won ${mine.won} of ${mine.games}. Your level is looked at after 5.`}</p>}
     </div>
     {error && <Notice tone="error">{error}</Notice>}
+
+    {toDecide.length > 0 && <section aria-label="Levels to decide">
+      <FlatTitle note={String(toDecide.length)}>Levels to decide</FlatTitle>
+      <Quiet>From each player's last 5 leveling games. Beating a lower level or losing to a higher one doesn't count.</Quiet>
+      <ul className="mt-2">{toDecide.map((l) => <li key={l.player_id} className="space-y-2 border-t py-3" style={flatLine}>
+        <p className="text-[15px]" style={{ color: INK_2 }}><b className="block text-base" style={{ color: INK }}>{l.display_name}</b>Won {l.won} of 5 · {LEVEL_LABELS[l.level]} to <b style={{ color: INK }}>{LEVEL_LABELS[l.suggested_level!]}</b></p>
+        <div className="flex flex-wrap gap-2">
+          <SmallButton disabled={busy} label={`Move ${l.display_name} to ${LEVEL_LABELS[l.suggested_level!]}`} onClick={() => void act(() => decideLevel(sb, club.id, l.player_id, true))}>Move to {LEVEL_LABELS[l.suggested_level!]}</SmallButton>
+          <SmallButton disabled={busy} label={`Keep ${l.display_name} at ${LEVEL_LABELS[l.level]}`} onClick={() => void act(() => decideLevel(sb, club.id, l.player_id, false))}>Keep level</SmallButton></div>
+      </li>)}</ul>
+    </section>}
 
     <section aria-label="Play days">
       <FlatTitle>Play days</FlatTitle>
@@ -60,6 +78,11 @@ export default function ClubPage({ sb, userId }: { sb: SupabaseClient; userId: s
         onSave={async (date, time, courts) => { if (await act(() => createPlayDay(sb, club.id, date, time, courts))) setPlanning(false); }} />
         : <PrimaryButton className="mt-3 w-full" onClick={() => setPlanning(true)}>Add a play day</PrimaryButton>)}
     </section>
+
+    {robins.length > 0 && <section aria-label="Round robins">
+      <FlatTitle>Round robins</FlatTitle>
+      {robins.map((c) => <CompetitionRow key={c.id} competition={c} when={dayLabel(c.starts_at)} />)}
+    </section>}
 
     {organizer && club.join_code && <Card>
       <h2 className="text-lg font-extrabold" style={{ color: INK }}>Join code</h2>

@@ -25,6 +25,7 @@ const ProgressPage = lazy(() => import("./progress/ProgressPage"));
 const PlayersPage = lazy(() => import("./players/PlayersPage"));
 const ClubPage = lazy(() => import("./community/ClubPage"));
 const PlayDayPage = lazy(() => import("./community/PlayDayPage"));
+const CompetitionPage = lazy(() => import("./community/CompetitionPage"));
 const SharedReportPage = lazy(() => import("./partners/SharedReportPage"));
 const SessionDetail = lazy(() => import("./sessions/SessionDetail"));
 const ProfilePage = lazy(() => import("./profile/ProfilePage"));
@@ -179,6 +180,7 @@ function SignedInApp({ sb, cfg }: { sb: SupabaseClient; cfg: AppConfig }) {
           <Route path="/community" element={<Navigate to="/players" replace />} />
           <Route path="/clubs/:clubId" element={<ClubPage sb={sb} userId={user.id} />} />
           <Route path="/play/:dayId" element={<PlayDayPage sb={sb} userId={user.id} />} />
+          <Route path="/competition/:competitionId" element={<CompetitionPage sb={sb} userId={user.id} />} />
           {/* Buddy and Partners are part of the Community tab now; old links still land in the right section. */}
           <Route path="/buddy" element={<Navigate to="/players?section=find" replace />} />
           <Route path="/partners" element={<Navigate to="/players?section=partners" replace />} />

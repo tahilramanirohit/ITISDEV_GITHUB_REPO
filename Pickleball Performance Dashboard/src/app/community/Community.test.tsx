@@ -5,6 +5,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PlayDay } from "../../lib/api/community";
 import { ClubsSection } from "./ClubsSection";
 import PlayDayPage from "./PlayDayPage";
+import CompetitionPage from "./CompetitionPage";
+import ClubPage from "./ClubPage";
 
 afterEach(cleanup);
 
@@ -80,6 +82,67 @@ describe("play day: the queuemaster", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Move or hold Cy" }));
     fireEvent.click(screen.getByRole("button", { name: "Move to front" }));
     await waitFor(() => expect(rpc).toHaveBeenCalledWith("move_in_queue", { p_entry: "e-c", p_place: 1 }));
+  });
+});
+
+describe("friendly competitions", () => {
+  const people = ["me", "b", "c", "d"].map((id, i) => ({ player_id: id, name: ["Kim Uy", "Ben Go", "Cy Tan", "Di Ong"][i], level: "novice", status: "active" }));
+  const m = (id: string, round: number, a: string, b: string, extra = {}) => ({ id, court_no: null, track: "competition", play_format: "singles", status: "scheduled", score_a: null, score_b: null, reported_side: null, round_no: round, competition_id: "r1",
+    players: [a, b].map((p, i) => ({ player_id: p, name: people.find((x) => x.player_id === p)!.name, side: i ? "b" : "a", level: "novice", session_id: null })), ...extra });
+  const robin = { id: "r1", kind: "round_robin", name: "December round robin", play_format: "singles", status: "signup", community_id: "c1", club: "Kitchen Line", day_id: "d1", day_status: "open",
+    starts_at: new Date().toISOString(), court_count: 2, can_run: false, is_queuemaster: false, busy_courts: [], busy: [], entries: people, games: [] };
+  function open(c: object) {
+    const rpc = vi.fn(async (fn: string) => ({ data: fn === "competition" ? { ...robin, ...c } : null, error: null }));
+    render(<MemoryRouter initialEntries={["/competition/r1"]}><Routes><Route path="/competition/:competitionId" element={<CompetitionPage sb={{ rpc } as unknown as SupabaseClient} userId="me" />} /></Routes></MemoryRouter>);
+    return rpc;
+  }
+  it("lets a player sign up, without the organizer's controls", async () => {
+    const rpc = open({ entries: people.slice(1) });
+    fireEvent.click(await screen.findByRole("button", { name: "Sign up" }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("join_competition", { p_competition: "r1" }));
+    expect(screen.queryByText("Suggested schedule")).toBeNull();
+  });
+  it("starts with a schedule where everyone plays everyone", async () => {
+    const rpc = open({ can_run: true });
+    fireEvent.click(await screen.findByRole("button", { name: "Start the round robin" }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("start_competition", { p_competition: "r1", p_games: expect.any(Array) }));
+    const sent = (rpc.mock.calls.find(([fn]) => fn === "start_competition") as unknown as [string, { p_games: unknown[] }])[1].p_games;
+    expect(sent).toHaveLength(6);
+  });
+  it("shows a player the next game and the standings from confirmed scores", async () => {
+    open({ status: "live", games: [m("1", 1, "me", "b", { status: "confirmed", court_no: 1, score_a: 11, score_b: 5 }), m("2", 1, "c", "d", { status: "reported", court_no: 2, score_a: 11, score_b: 2, reported_side: "a" }), m("3", 2, "b", "c"), m("4", 2, "d", "me")] });
+    expect((await screen.findByRole("region", { name: "Your next game" })).textContent).toMatch(/Round 2: Di against Kim.*About 1 game before it/);
+    const rows = within(screen.getByRole("region", { name: "Standings" })).getAllByRole("listitem").map((r) => r.textContent);
+    expect(rows[0]).toMatch(/^1Kim Uy \(you\)1 of 1\+6$/);
+    expect(rows[1]).toMatch(/^2Ben Go0 of 1−6$/);
+    expect(screen.queryByText("Next game")).toBeNull();
+  });
+  it("the queuemaster calls a game whose players are free", async () => {
+    const rpc = open({ status: "live", can_run: true, is_queuemaster: true, entries: people.map((p) => ({ ...p, player_id: p.player_id === "me" ? "a" : p.player_id })), busy: ["b", "c"], busy_courts: [1],
+      games: [m("1", 1, "b", "c", { status: "playing", court_no: 1 }), m("2", 2, "b", "d"), m("3", 3, "d", "me")] });
+    fireEvent.click(await screen.findByRole("button", { name: "Call to court 2" }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("call_match", { p_pairing: "3", p_court: 2 }));
+  });
+  it("sends a player in a live round robin there instead of the queue", async () => {
+    show({ competitions: [{ id: "r1", kind: "round_robin", name: "December round robin", play_format: "singles", status: "live", players: 4, joined: true }] });
+    expect((await screen.findByRole("link", { name: "See your next game" })).getAttribute("href")).toBe("#/competition/r1");
+    expect(screen.queryByText("What are you here for?")).toBeNull();
+  });
+  it("only the organizer turns leveling games on, and nothing shows before the database update", async () => {
+    const rpc = show({ can_run: true, is_organizer: true, competitions: [] });
+    fireEvent.click(await screen.findByRole("button", { name: "Turn leveling games on" }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("create_competition", { p_day: "d1", p_kind: "leveling", p_name: null, p_format: null }));
+    cleanup();
+    show({ can_run: true, is_organizer: true });
+    await screen.findByText("Play day settings");
+    expect(screen.queryByText("Friendly competitions")).toBeNull();
+  });
+  it("the organizer decides a suggested level", async () => {
+    const club = { id: "c1", name: "Kitchen Line", home_court: null, role: "organizer", level: "novice", join_code: "ABCDEFGH", members: 2, days: [] };
+    const rpc = vi.fn(async (fn: string) => ({ error: null, data: fn === "my_communities" ? [club] : fn === "club_levels" ? [{ player_id: "b", display_name: "Ben Go", level: "novice", games: 5, won: 4, suggested_level: "intermediate" }] : [] }));
+    render(<MemoryRouter initialEntries={["/clubs/c1"]}><Routes><Route path="/clubs/:clubId" element={<ClubPage sb={{ rpc } as unknown as SupabaseClient} userId="me" />} /></Routes></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "Move Ben Go to Intermediate" }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("decide_level", { p_community: "c1", p_player: "b", p_accept: true }));
   });
 });
 

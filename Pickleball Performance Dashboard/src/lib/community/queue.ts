@@ -13,6 +13,8 @@ export type QueueGame = {
   id: string; court_no: number; track: Track; play_format: GameFormat;
   status: "called" | "playing" | "reported" | "confirmed";
   score_a: number | null; score_b: number | null; reported_side: "a" | "b" | null; players: GamePlayer[];
+  /** The leveling games or round robin it belongs to, and the round. Missing before database update 22. */
+  competition_id?: string | null; round_no?: number | null;
 };
 export type Lineup = { track: Track; play_format: GameFormat; a: QueueEntry[]; b: QueueEntry[] };
 

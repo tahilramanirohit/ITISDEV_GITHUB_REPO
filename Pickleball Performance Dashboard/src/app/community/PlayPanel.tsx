@@ -6,48 +6,39 @@ import { gamesAhead, names, ordinal, sideOf, suggestGame, type GameFormat, type 
 import { ACCENT_INK, ACTION, ACTION_EDGE, INK, INK_2, LINE, ON_ACTION, SURFACE } from "../theme";
 import { Chip, Notice, PrimaryButton, labelClass, labelStyle, numStyle, pressable } from "../shell/primitives";
 import { FlatRow, FlatTitle, Statement, flatLine, flatRow } from "../shell/flat";
-import { Quiet, TextButton, count, kindText, useAct } from "./shared";
+import { LinkButton, Quiet, TextButton, count, gameText, kindText, useAct } from "./shared";
+import { CompetitionRow } from "./CompetitionsSection";
 import { ScoreForm } from "./ScoreForm";
 
 type Props = { sb: SupabaseClient; day: PlayDay; userId: string; reload: () => Promise<void> };
+export const skipText = (g: QueueGame) => g.round_no ? "Skip your turn? This game goes back to the schedule and is called again later."
+  : "Skip your turn? You go to the end of the line, and the others keep their places.";
 const team = (g: QueueGame, side: "a" | "b") => names(g.players.filter((p) => p.side === side));
 
 /** A player's own view: check in, wait, play, then the score. One thing to do at a time. */
 export function PlayPanel({ sb, day, userId, reload }: Props) {
   const { busy, error, act } = useAct(reload);
-  const [changing, setChanging] = useState<string | null>(null);
   const mine = day.games.filter((g) => sideOf(g, userId));
   const live = mine.find((g) => g.status === "called" || g.status === "playing");
-  const open = mine.filter((g) => g.status === "reported");
   const done = mine.filter((g) => g.status === "confirmed");
+  const inside = day.competitions?.find((c) => c.kind === "round_robin" && c.status === "live" && c.joined);
+  const others = (day.competitions ?? []).filter((c) => c.kind === "round_robin" && c !== inside);
   const entry = day.queue.find((q) => q.player_id === userId);
 
   return <div className="space-y-7">
     {error && <Notice tone="error">{error}</Notice>}
 
-    {open.map((g) => {
-      const side = sideOf(g, userId)!, other = side === "a" ? "b" : "a";
-      const waiting = g.reported_side === side;
-      const own = side === "a" ? g.score_a : g.score_b, theirs = side === "a" ? g.score_b : g.score_a;
-      return <section key={g.id} aria-label={waiting ? "Score sent" : "Confirm the score"} className="space-y-3 rounded-[20px] p-5" style={{ background: SURFACE, border: `1px solid ${LINE}` }}>
-        <h2 className="text-xl font-extrabold leading-tight" style={{ color: INK }}>{waiting ? "Score sent" : "Is this score right?"}</h2>
-        <p className="flex items-center justify-between gap-3" style={{ color: INK }}><span className="min-w-0 text-base font-bold">{team(g, side)}<span className="block text-[15px] font-normal" style={{ color: INK_2 }}>against {team(g, other)}</span></span>
-          <span className="shrink-0 whitespace-nowrap text-[52px] leading-none" style={numStyle}>{own}–{theirs}</span></p>
-        {changing === g.id ? <><ScoreForm game={g} mine={side} busy={busy} action="Send this score" onSave={(a, b) => void act(() => reportScore(sb, g.id, a, b)).then((ok) => { if (ok) setChanging(null); })} />
-          <TextButton onClick={() => setChanging(null)}>Cancel</TextButton></>
-          : waiting ? <><Quiet>Waiting for {names(g.players.filter((p) => p.side === other), " or ")} to confirm. Then the game goes to everyone's Sessions.</Quiet>
-            <TextButton onClick={() => setChanging(g.id)}>Fix the score</TextButton></>
-          : <><PrimaryButton disabled={busy} className="w-full" onClick={() => void act(() => confirmScore(sb, g.id))}>{busy ? "Saving…" : "Yes, confirm"}</PrimaryButton>
-            <TextButton onClick={() => setChanging(g.id)}>No, change it</TextButton></>}
-      </section>;
-    })}
+    <OpenScores sb={sb} games={mine} userId={userId} busy={busy} act={act} />
 
-    {live ? <LiveGame game={live} userId={userId} busy={busy}
+    {live ? <LiveGame game={live} kind={gameText(live, day.competitions)} userId={userId} busy={busy}
         onStart={() => void act(() => startGame(sb, live.id))}
-        onSkip={() => { if (window.confirm("Skip your turn? You go to the end of the line, and the others keep their places.")) void act(() => callOffGame(sb, live.id)); }}
+        onSkip={() => { if (window.confirm(skipText(live))) void act(() => callOffGame(sb, live.id)); }}
         onScore={(a, b) => void act(() => reportScore(sb, live.id, a, b))} />
       : entry ? <Waiting day={day} userId={userId} busy={busy} held={entry.status === "held"} kind={kindText(entry)}
         onChange={(status) => { if (status !== "left" || window.confirm("Leave the queue? You lose your place.")) void act(() => setQueueEntry(sb, entry.id, status)); }} />
+      : inside ? <section aria-label="Your round robin" className="space-y-3"><Statement as="h1">You're in {inside.name}</Statement>
+        <Quiet>Your games come from its schedule, so you don't need the queue.</Quiet>
+        <LinkButton href={`#/competition/${inside.id}`}>See your next game</LinkButton></section>
       : day.status === "open" ? <CheckIn day={day} busy={busy} again={mine.length > 0} onJoin={(t, f) => void act(() => joinQueue(sb, day.id, t, f))} />
       : <div className="space-y-2"><Statement as="h1">{day.status === "closed" ? "This play day is finished" : "Check-in is not open yet"}</Statement>
         {day.status === "planned" && <Quiet>Your organizer opens it on the day. This page updates by itself.</Quiet>}</div>}
@@ -66,15 +57,44 @@ export function PlayPanel({ sb, day, userId, reload }: Props) {
       })}
     </section>}
 
+    {others.length > 0 && <section aria-label="Round robins"><FlatTitle>Round robins</FlatTitle>
+      {others.map((c) => <CompetitionRow key={c.id} competition={c} />)}</section>}
+
     <OnCourt day={day} />
   </div>;
+}
+
+type Act = (fn: () => Promise<unknown>) => Promise<boolean>;
+
+/** The player's games that still need one side to confirm the score. */
+export function OpenScores({ sb, games, userId, busy, act }: { sb: SupabaseClient; games: readonly QueueGame[]; userId: string; busy: boolean; act: Act }) {
+  const [changing, setChanging] = useState<string | null>(null);
+  return <>
+    {games.filter((g) => g.status === "reported" && sideOf(g, userId)).map((g) => {
+      const side = sideOf(g, userId)!, other = side === "a" ? "b" : "a";
+      const waiting = g.reported_side === side;
+      const own = side === "a" ? g.score_a : g.score_b, theirs = side === "a" ? g.score_b : g.score_a;
+      return <section key={g.id} aria-label={waiting ? "Score sent" : "Confirm the score"} className="space-y-3 rounded-[20px] p-5" style={{ background: SURFACE, border: `1px solid ${LINE}` }}>
+        <h2 className="text-xl font-extrabold leading-tight" style={{ color: INK }}>{waiting ? "Score sent" : "Is this score right?"}</h2>
+        <p className="flex items-center justify-between gap-3" style={{ color: INK }}><span className="min-w-0 text-base font-bold">{team(g, side)}<span className="block text-[15px] font-normal" style={{ color: INK_2 }}>against {team(g, other)}</span></span>
+          <span className="shrink-0 whitespace-nowrap text-[52px] leading-none" style={numStyle}>{own}–{theirs}</span></p>
+        {changing === g.id ? <><ScoreForm game={g} mine={side} busy={busy} action="Send this score" onSave={(a, b) => void act(() => reportScore(sb, g.id, a, b)).then((ok) => { if (ok) setChanging(null); })} />
+          <TextButton onClick={() => setChanging(null)}>Cancel</TextButton></>
+          : waiting ? <><Quiet>Waiting for {names(g.players.filter((p) => p.side === other), " or ")} to confirm. Then the game goes to everyone's Sessions.</Quiet>
+            <TextButton onClick={() => setChanging(g.id)}>Fix the score</TextButton></>
+          : <><PrimaryButton disabled={busy} className="w-full" onClick={() => void act(() => confirmScore(sb, g.id))}>{busy ? "Saving…" : "Yes, confirm"}</PrimaryButton>
+            <TextButton onClick={() => setChanging(g.id)}>No, change it</TextButton></>}
+      </section>;
+    })}
+  </>;
 }
 
 function CheckIn({ day, busy, again, onJoin }: { day: PlayDay; busy: boolean; again: boolean; onJoin: (track: Track, format: GameFormat) => void }) {
   const [track, setTrack] = useState<Track | null>(null);
   const [format, setFormat] = useState<GameFormat>("doubles");
+  const leveling = day.competitions?.some((c) => c.kind === "leveling" && c.status === "live");
   const options: { value: Track; title: string; detail: string }[] = [
-    { value: "competition", title: "Competition game", detail: "Counts toward your competition goals" },
+    { value: "competition", title: "Competition game", detail: leveling ? "Counts toward your goals and your level in this club" : "Counts toward your competition goals" },
     { value: "practice", title: "Practice game", detail: "Try things out. Counts toward your practice goals" },
   ];
   return <section aria-label="Check in" className="space-y-5">
@@ -116,7 +136,8 @@ function Waiting({ day, userId, held, kind, busy, onChange }: { day: PlayDay; us
   </section>;
 }
 
-function LiveGame({ game, userId, busy, onStart, onSkip, onScore }: { game: QueueGame; userId: string; busy: boolean; onStart: () => void; onSkip: () => void; onScore: (a: number | null, b: number | null) => void }) {
+/** The player's court, then the score. */
+export function LiveGame({ game, kind, userId, busy, onStart, onSkip, onScore }: { game: QueueGame; kind: string; userId: string; busy: boolean; onStart: () => void; onSkip: () => void; onScore: (a: number | null, b: number | null) => void }) {
   const side = sideOf(game, userId)!;
   const other = side === "a" ? "b" : "a";
   const called = game.status === "called";
@@ -126,7 +147,7 @@ function LiveGame({ game, userId, busy, onStart, onSkip, onScore }: { game: Queu
       <p className="mt-1 text-[84px] leading-[0.9]" style={{ ...numStyle, color: called ? ON_ACTION : ACCENT_INK }}><span className="mr-2 text-[32px]">Court </span>{game.court_no}</p>
       <dl className="mt-3 space-y-1 text-base"><div><dt className="inline">Your side: </dt><dd className="inline font-extrabold">{team(game, side)}</dd></div>
         <div><dt className="inline">Other side: </dt><dd className="inline font-extrabold">{team(game, other)}</dd></div></dl>
-      <p className="mt-1 text-[15px]">{kindText(game)}</p>
+      <p className="mt-1 text-[15px]">{kind}</p>
     </div>
     {called ? <div className="space-y-2"><PrimaryButton disabled={busy} className="w-full" onClick={onStart}>We're on court</PrimaryButton>
       <TextButton disabled={busy} onClick={onSkip}>Skip my turn</TextButton></div>

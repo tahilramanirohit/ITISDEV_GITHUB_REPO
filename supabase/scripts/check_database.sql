@@ -89,7 +89,12 @@ checks(n, upd, needs, ok) as (values
                where s.nspname = 'public' and p.proname = 'partner_can_rate' and p.prosrc like '%played_in_session%')),
   (21, 'pickleproapp_upgrade_21.sql', 'accounts with sessions can be deleted',
        (select count(*) from pg_trigger t where not t.tgisinternal
-        and t.tgname in ('session_participant_unlink', 'community_member_deleted')) = 2)
+        and t.tgname in ('session_participant_unlink', 'community_member_deleted')) = 2),
+  -- Running file 20 again puts back the play day without competitions; this catches that.
+  (22, 'pickleproapp_upgrade_22.sql', 'leveling games and round robin',
+       to_regclass('public.competitions') is not null and to_regclass('public.competition_entries') is not null
+       and exists (select 1 from pg_proc p join pg_namespace s on s.oid = p.pronamespace
+               where s.nspname = 'public' and p.proname = 'play_day' and p.prosrc like '%public.competitions%'))
 )
 select case when n = 0 then 'Base' else n::text end as "#",
        needs as "What the app needs",

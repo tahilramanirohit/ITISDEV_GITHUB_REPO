@@ -78,7 +78,7 @@ const TABS = [
   { href: "#/progress", label: "Progress", icon: BarChart3, match: (p: string) => p === "/progress" || p === "/tests" },
   // Clubs and the queue first, then My partners, Find and Shared.
   { href: "#/players", label: "Community", icon: UsersRound,
-    match: (p: string) => p === "/players" || p.startsWith("/clubs/") || p.startsWith("/play/") || p === "/buddy" || p === "/partners" || p.startsWith("/shared/") },
+    match: (p: string) => p === "/players" || p.startsWith("/clubs/") || p.startsWith("/play/") || p.startsWith("/competition/") || p === "/buddy" || p === "/partners" || p.startsWith("/shared/") },
   { href: "#/profile", label: "Profile", icon: UserRound, match: (p: string) => p.startsWith("/profile") },
 ] as const;
 

@@ -1,10 +1,11 @@
 // Small pieces used by the club and play day screens.
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
-import { communityErrorText } from "../../lib/api/community";
-import type { GameFormat, Track } from "../../lib/community/queue";
-import { ACCENT_INK, DANGER, INK_2, LINE_STRONG } from "../theme";
+import { communityErrorText, type DayCompetition } from "../../lib/api/community";
+import type { GameFormat, QueueGame, Track } from "../../lib/community/queue";
+import { ACCENT_INK, ACTION, ACTION_EDGE, DANGER, INK_2, LINE_STRONG, ON_ACTION } from "../theme";
 import { pressable } from "../shell/primitives";
+import { announceBuddyChange } from "../buddy/useBuddyBadge";
 
 /** "Today, 6:00 PM", "Tomorrow, 6:00 PM" or "Sat, Jan 3, 6:00 PM". */
 export function dayLabel(iso: string, now = new Date()): string {
@@ -17,7 +18,47 @@ export function dayLabel(iso: string, now = new Date()): string {
 
 export const kindText = (x: { track: Track; play_format: GameFormat }) =>
   `${x.track === "practice" ? "Practice" : "Competition"} ${x.play_format}`;
+export const formatText = (f: GameFormat) => (f === "singles" ? "Singles" : "Doubles");
+/** What a game on court is part of: "December round robin, round 3", "Leveling game, doubles" or "Practice singles". */
+export function gameText(g: QueueGame, competitions: readonly Pick<DayCompetition, "id" | "kind" | "name">[] = []): string {
+  const c = competitions.find((x) => x.id === g.competition_id);
+  return c?.kind === "round_robin" ? `${c.name}, round ${g.round_no}` : c ? `Leveling game, ${g.play_format}` : kindText(g);
+}
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+const REFRESH_MS = 6_000;
+/** Loads something and keeps it up to date while the screen is open. */
+export function useLive<T>(get: () => Promise<T>) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState("");
+  const latest = useRef(0);
+  const load = useCallback(async () => {
+    const run = ++latest.current;
+    try {
+      const next = await get();
+      // A slower, older answer never replaces a newer one.
+      if (run === latest.current) { setData(next); setError(""); }
+    } catch (e) {
+      if (run === latest.current) setError(communityErrorText(e instanceof Error ? e.message : String(e)));
+    }
+  }, [get]);
+  useEffect(() => {
+    void load();
+    const refresh = () => { if (document.visibilityState === "visible") void load(); };
+    const timer = window.setInterval(refresh, REFRESH_MS);
+    document.addEventListener("visibilitychange", refresh);
+    return () => { latest.current++; window.clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
+  }, [load]);
+  return { data, error, load };
+}
+
+/** Buzzes the phone and updates the number on the tab when the player's court is ready. */
+export function useCourtAlert(called: boolean) {
+  useEffect(() => {
+    announceBuddyChange();
+    if (called) try { navigator.vibrate?.([120, 60, 120]); } catch { /* not supported */ }
+  }, [called]);
+}
 
 /** Runs one change at a time, then reloads. Keeps the error to show beside the buttons. */
 export function useAct(reload: () => Promise<void>) {
@@ -48,6 +89,10 @@ export function SmallButton({ children, onClick, disabled, label }: { children: 
   return <button type="button" onClick={onClick} disabled={disabled} aria-label={label}
     className={`inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-full px-4 text-sm font-bold ${pressable}`} style={{ border: `1px solid ${LINE_STRONG}` }}>{children}</button>;
 }
+
+/** The main action when it opens another page. */
+export const LinkButton = ({ href, children }: { href: string; children: ReactNode }) => <a href={href}
+  className={`flex min-h-[52px] items-center justify-center rounded-full px-6 text-base font-extrabold ${pressable}`} style={{ background: ACTION, color: ON_ACTION, border: `1px solid ${ACTION_EDGE}` }}>{children}</a>;
 
 /** Minus, number, plus: easier to tap than a small number field. */
 export function Stepper({ label, value, min, max, onChange, disabled }: { label: string; value: number; min: number; max: number; onChange: (n: number) => void; disabled?: boolean }) {
