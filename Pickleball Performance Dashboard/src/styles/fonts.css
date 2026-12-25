@@ -1,2 +1,7 @@
 /* Inter (text) and Barlow Condensed (scores and stats) are linked from index.html with a
    preconnect so they start loading before the CSS bundle. */
+
+/* Stands in while Barlow Condensed loads, or if it can't: a plain font shrunk to about the same width,
+   so big titles don't break in the middle of a word. */
+@font-face { font-family: "Condensed Stand-in"; src: local("Arial Narrow Bold"), local("ArialNarrow-Bold"), local("Roboto Condensed Bold"); font-weight: 600 900; }
+@font-face { font-family: "Condensed Small"; src: local("Arial Bold"), local("Arial-BoldMT"), local("Roboto Bold"), local("Roboto-Bold"); font-weight: 600 900; size-adjust: 80%; }

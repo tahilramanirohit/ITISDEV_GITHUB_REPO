@@ -32,6 +32,7 @@ set role authenticated;
 select tests.be(1);
 insert into tests.v (k, id) select 'club', public.create_community('Rally Club');
 update tests.v set t = (public.my_communities() -> 0 ->> 'join_code') where k = 'club';
+select public.edit_club(tests.g('club'), 'Rally Club', null, null, null, null, true);
 do $$ begin for n in 2..8 loop perform tests.be(n); perform public.join_community((select t from tests.v where k = 'club')); end loop; end $$;
 select tests.be(1);
 insert into tests.v (k, id) select 'day', public.create_play_day(tests.g('club'), now(), (now() at time zone 'utc')::date, 2::smallint);
@@ -91,13 +92,13 @@ select tests.expect_error($$ select public.competition(tests.g('rr')) $$, 'or se
 select tests.expect_error($$ select * from public.competitions $$, 'the tables cannot be read directly');
 select tests.expect_error($$ select * from public.competition_entries $$, 'nor who is in');
 select tests.be(2);
-select tests.expect_error($$ select public.join_competition(tests.g('rr')) $$, 'the queuemaster does not play');
+select public.join_competition(tests.g('rr')); -- a queuemaster can sign up too
+select public.leave_competition(tests.g('rr'), tests.u(2));
 do $$ begin for n in 3..6 loop perform tests.be(n); perform public.join_competition(tests.g('rr')); end loop; perform public.join_competition(tests.g('rr')); end $$;
 select tests.expect_error($$ select public.join_competition(tests.g('rr2')) $$, 'one round robin a day each');
 select tests.expect_error($$ select public.leave_competition(tests.g('rr'), tests.u(3)) $$, 'a player cannot take someone else out');
 select public.leave_competition(tests.g('rr'), tests.u(6));
 select tests.be(1);
-select tests.expect_error($$ select public.set_queuemaster(tests.g('day'), tests.u(3)) $$, 'someone signed up cannot become the queuemaster');
 select tests.be(3);
 select public.join_queue(tests.g('day'), 'practice', 'singles');
 select tests.expect_error($$ select public.start_competition(tests.g('rr'), '[]') $$, 'a player cannot start it');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { freeCourts, gamesAhead, ordinal, suggestGame, type QueueEntry, type QueueGame } from "./queue";
+import { freeCourts, gameAs, gamesAhead, ordinal, suggestGame, twoMore, type QueueEntry, type QueueGame } from "./queue";
 
 const entry = (id: string, extra: Partial<QueueEntry> = {}): QueueEntry => ({
   id: `e-${id}`, player_id: id, name: id, level: "intermediate", track: "competition", play_format: "doubles", status: "waiting", games_waited: 0, ...extra });
@@ -44,5 +44,24 @@ describe("waiting", () => {
   });
   it("writes places as people say them", () => {
     expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 103, 111].map(ordinal).join(" ")).toBe("1st 2nd 3rd 4th 11th 12th 13th 21st 22nd 103rd 111th");
+  });
+});
+
+describe("changing singles and doubles", () => {
+  it("adds two from the line for doubles, those who asked for doubles first, and never mixes tracks", () => {
+    const queue = [entry("a", { play_format: "singles" }), entry("b", { play_format: "singles" }), entry("p", { track: "practice" }), entry("c", { play_format: "singles" }), entry("d"), entry("e")];
+    const next = gameAs("doubles", queue, [], ["a", "b"])!;
+    expect(ids([...next.a, ...next.b])).toBe("abde");
+    expect(next.play_format).toBe("doubles");
+    expect(gameAs("doubles", queue.slice(0, 4), [], ["a", "b"])).toBeNull();
+  });
+  it("keeps whoever waited longest for singles", () => {
+    const next = gameAs("singles", [entry("a"), entry("b", { level: "beginner" }), entry("c"), entry("d"), entry("e")], [], ["a", "b", "c", "d"])!;
+    expect([ids(next.a), ids(next.b)]).toEqual(["a", "c"]);
+  });
+  it("finds two more for a game on court, leaving out resting players", () => {
+    const queue = [entry("a", { play_format: "singles" }), entry("b", { status: "held" }), entry("c")];
+    expect(twoMore(queue, "competition")!.map((e) => e.player_id)).toEqual(["c", "a"]);
+    expect(twoMore(queue, "practice")).toBeNull();
   });
 });

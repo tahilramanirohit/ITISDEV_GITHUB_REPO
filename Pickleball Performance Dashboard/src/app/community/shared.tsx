@@ -1,9 +1,10 @@
-// Small pieces used by the club and play day screens.
+// Small pieces used by the club, event and queue screens.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft } from "lucide-react";
+import { createPortal } from "react-dom";
+import { ArrowLeft, Check, X } from "lucide-react";
 import { communityErrorText, type DayCompetition } from "../../lib/api/community";
 import type { GameFormat, QueueGame, Track } from "../../lib/community/queue";
-import { ACCENT_INK, ACTION, ACTION_EDGE, DANGER, INK_2, LINE_STRONG, ON_ACTION } from "../theme";
+import { ACCENT_INK, ACTION, ACTION_EDGE, CREAM, DANGER, INK_2, LINE_STRONG, ON_ACTION, ON_CREAM } from "../theme";
 import { pressable } from "../shell/primitives";
 import { announceBuddyChange } from "../buddy/useBuddyBadge";
 
@@ -72,6 +73,39 @@ export function useAct(reload: () => Promise<void>) {
   }, [reload]);
   return { busy, error, act, clear: useCallback(() => setError(""), []) };
 }
+
+type Said = { text: string; undo?: () => Promise<unknown>; bad?: boolean; n: number };
+/**
+ * Runs one change at a time and says what happened in a short message at the top. With `undo`, one
+ * tap takes it back. Put `toast` somewhere in the page; it also shows what went wrong.
+ */
+export function useDo(reload: () => Promise<void>) {
+  const { busy, error, act, clear } = useAct(reload);
+  const [said, setSaid] = useState<Said | null>(null);
+  const n = useRef(0);
+  const run = useCallback(async (fn: () => Promise<unknown>, text?: string, undo?: () => Promise<unknown>) => {
+    setSaid(null); // an older Undo would act on something that has changed since
+    const ok = await act(fn);
+    if (ok) { announceBuddyChange(); if (text) setSaid({ text, undo, n: ++n.current }); }
+    return ok;
+  }, [act]);
+  const say = useCallback((text: string) => setSaid({ text, n: ++n.current }), []);
+  useEffect(() => {
+    if (!said) return;
+    const t = window.setTimeout(() => setSaid(null), said.undo ? 7000 : 3500);
+    return () => window.clearTimeout(t);
+  }, [said]);
+  const shown: Said | null = error ? { text: error, bad: true, n: -1 } : said;
+  const small = `min-h-[44px] shrink-0 rounded-[14px] px-3 font-extrabold ${pressable}`;
+  const toast = createPortal(<div aria-live="polite" className="pointer-events-none fixed inset-x-0 z-[80] flex justify-center px-4" style={{ top: "calc(env(safe-area-inset-top, 0px) + 72px)", fontFamily: "var(--font-body)" }}>
+    {shown && <div key={shown.n} role={shown.bad ? "alert" : undefined} className="toast-in pointer-events-auto flex min-h-[52px] max-w-md items-center gap-3 rounded-[18px] py-1 pl-4 pr-2 text-[15px] font-semibold" style={{ background: CREAM, color: ON_CREAM, boxShadow: "0 10px 30px rgb(0 0 0/.35)" }}>
+      {!shown.bad && <Check size={18} strokeWidth={3} aria-hidden="true" className="shrink-0" />}<span className="py-2 pr-2">{shown.text}</span>
+      {shown.undo && <button type="button" disabled={busy} className={`${small} underline underline-offset-4`} onClick={() => void run(shown.undo!)}>Undo</button>}
+      {shown.bad && <button type="button" aria-label="Dismiss" className={small} onClick={clear}><X size={18} strokeWidth={3} aria-hidden="true" /></button>}
+    </div>}</div>, document.body);
+  return { busy, act: run, say, toast };
+}
+export type Do = ReturnType<typeof useDo>["act"];
 
 export function BackLink({ href, children }: { href: string; children: ReactNode }) {
   return <a href={href} className="-ml-1 inline-flex min-h-[44px] items-center gap-1 px-1 text-[15px] font-semibold" style={{ color: ACCENT_INK }}>

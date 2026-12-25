@@ -94,7 +94,13 @@ checks(n, upd, needs, ok) as (values
   (22, 'pickleproapp_upgrade_22.sql', 'leveling games and round robin',
        to_regclass('public.competitions') is not null and to_regclass('public.competition_entries') is not null
        and exists (select 1 from pg_proc p join pg_namespace s on s.oid = p.pronamespace
-               where s.nspname = 'public' and p.proname = 'play_day' and p.prosrc like '%public.competitions%'))
+               where s.nspname = 'public' and p.proname = 'play_day' and p.prosrc like '%public.competitions%')),
+  -- Running file 20 or 22 again puts back older versions; this catches that.
+  (23, 'pickleproapp_upgrade_23.sql', 'finding clubs, events and the queue editor',
+       to_regclass('public.event_people') is not null and to_regclass('public.event_queuemasters') is not null
+       and to_regprocedure('public.club_list(text, boolean)') is not null and to_regprocedure('public.set_pairing_format(uuid, text, uuid[])') is not null
+       and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.play_day(uuid)') and p.prosrc like '%public.event_people%')
+       and exists (select 1 from storage.buckets where id = 'club-photos'))
 )
 select case when n = 0 then 'Base' else n::text end as "#",
        needs as "What the app needs",

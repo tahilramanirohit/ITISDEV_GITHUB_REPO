@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within, configure } from "@testing-library/react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import App from "./App";
 import { getConfig } from "../lib/config";
+
+// Pages load on demand, which can take over the default second when every test file runs at once.
+configure({ asyncUtilTimeout: 4000 });
 
 // Values that only exist in the sample-data design preview.
 const SAMPLE_MARKERS = ["ALEX GARCIA", "76.4%", "18W", "Pearson", "+12 wks", "DOMINANT STYLE", "coach@picklepro.app"];

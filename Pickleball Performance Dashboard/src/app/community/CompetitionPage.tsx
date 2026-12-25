@@ -16,8 +16,8 @@ import { Notice, PrimaryButton, labelClass, labelStyle, numStyle, pressable } fr
 import { FlatTitle, Statement, flatLine, flatRow } from "../shell/flat";
 import { BottomSheet } from "../shell/BottomSheet";
 import { BackLink, IconButton, LinkButton, Quiet, SmallButton, Stepper, TextButton, count, dayLabel, formatText, useAct, useCourtAlert, useLive } from "./shared";
-import { LiveGame, OpenScores, skipText } from "./PlayPanel";
-import { CallBar, Courts, GameSheet, PickRow, Scores } from "./RunPanel";
+import { CallBar, Courts, GameSheet, LiveGame, OpenScores, PickRow, Scores, skipText } from "./gameParts";
+import { Photos } from "./clubUi";
 import { Court, Face, Panel, Progress, Scoreline } from "./courtUi";
 
 type Act = (fn: () => Promise<unknown>) => Promise<boolean>;
@@ -37,15 +37,15 @@ export default function CompetitionPage({ sb, userId }: { sb: SupabaseClient; us
   if (!c) return <><BackLink href="#/players">Community</BackLink>
     {stale ? <Notice tone="warn">{stale}</Notice> : <p className="text-sm" style={{ color: INK_2 }}>Loading…</p>}</>;
   const props = { sb, c, userId, busy, error, act };
-  return <div className="space-y-7">
+  return <Photos sb={sb} ids={c.entries.map((e) => e.player_id)}><div className="space-y-7">
     <div>
-      <BackLink href={`#/play/${c.day_id}`}>Play day</BackLink>
+      <BackLink href={`#/play/${c.day_id}`}>Event</BackLink>
       <p className="text-[15px]" style={{ color: INK_2 }}>{c.club} · {formatText(c.play_format)} · {dayLabel(c.starts_at)}</p>
     </div>
     {stale && <Notice tone="warn">Could not refresh. Showing the last update. {stale}</Notice>}
     {error && <Notice tone="error">{error}</Notice>}
     {c.status === "signup" ? <SignUp {...props} /> : <Playing {...props} />}
-  </div>;
+  </div></Photos>;
 }
 
 function SignUp({ sb, c, userId, busy, act }: Props) {
@@ -70,7 +70,7 @@ function SignUp({ sb, c, userId, busy, act }: Props) {
     {!enough && <div className="space-y-3"><Court label="Spots to fill before it can start" size={half} a={spots.slice(0, half)} b={spots.slice(half, half * 2)} me={userId} />
       <p className="text-center text-base font-bold" style={{ color: INK }}>{count(missing, "more player")} to start</p></div>}
 
-    {!c.is_queuemaster && (inIt ? <Panel className="flex items-center gap-3"><span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-full" style={{ background: "var(--pp-green-fill)", color: "var(--pp-on-green)" }}><Check size={22} strokeWidth={3} /></span>
+    {(inIt ? <Panel className="flex items-center gap-3"><span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-full" style={{ background: "var(--pp-green-fill)", color: "var(--pp-on-green)" }}><Check size={22} strokeWidth={3} /></span>
         <div className="min-w-0 flex-1"><b className="block text-base" style={{ color: INK }}>You're signed up</b><span className="block text-[15px]" style={{ color: INK_2 }}>It starts on the day.</span></div>
         <SmallButton disabled={busy} onClick={() => void act(() => leaveCompetition(sb, c.id, userId))}>Leave</SmallButton></Panel>
       : <PrimaryButton disabled={busy} className="w-full" onClick={() => void act(() => joinCompetition(sb, c.id))}>{busy ? "Saving…" : "Sign up"}</PrimaryButton>)}
@@ -84,12 +84,12 @@ function SignUp({ sb, c, userId, busy, act }: Props) {
       <div className="border-t pt-4" style={flatLine}><p className="mb-2 text-[15px] font-bold" style={{ color: INK }}>First round</p>
         <ul className="space-y-3">{games.filter((g) => g.round === 1).map((g) => <li key={g.a.join()}><Scoreline a={g.a.map(name)} b={g.b.map(name)} /></li>)}</ul></div>
       <PrimaryButton disabled={busy || c.day_status !== "open"} className="w-full" onClick={() => void act(() => startCompetition(sb, c.id, games))}>{busy ? "Starting…" : "Start the round robin"}</PrimaryButton>
-      <Quiet>{c.day_status !== "open" ? "Open check-in for the play day first." : `Sign-up closes when you start.${c.play_format === "doubles" ? " You can still swap players before each game." : ""}`}</Quiet>
+      <Quiet>{c.day_status !== "open" ? "Open check-in for the event first." : `Sign-up closes when you start.${c.play_format === "doubles" ? " You can still swap players before each game." : ""}`}</Quiet>
     </Panel>}
 
     {ids.length > 0 && <section aria-label="Players"><FlatTitle note={String(ids.length)}>Signed up</FlatTitle>
       <ul>{c.entries.map((e) => <li key={e.player_id} className={flatRow} style={flatLine}>
-        <span className="flex min-w-0 items-center gap-3"><Face name={e.name} me={e.player_id === userId} /><span className="min-w-0"><b className="block truncate text-base" style={{ color: INK }}>{e.name}{e.player_id === userId ? " (you)" : ""}</b><span className="block text-[15px]" style={{ color: INK_2 }}>{LEVEL_LABELS[e.level]}</span></span></span>
+        <span className="flex min-w-0 items-center gap-3"><Face name={e.name} id={e.player_id} me={e.player_id === userId} /><span className="min-w-0"><b className="block truncate text-base" style={{ color: INK }}>{e.name}{e.player_id === userId ? " (you)" : ""}</b><span className="block text-[15px]" style={{ color: INK_2 }}>{LEVEL_LABELS[e.level]}</span></span></span>
         {c.can_run && e.player_id !== userId && <IconButton disabled={busy} label={`Take ${e.name} out`} onClick={() => { if (window.confirm(`Take ${e.name} out of ${c.name}?`)) void act(() => leaveCompetition(sb, c.id, e.player_id)); }}><X size={20} aria-hidden="true" /></IconButton>}
       </li>)}</ul></section>}
 
@@ -141,12 +141,12 @@ function Playing({ sb, c, userId, busy, error, act }: Props) {
     {c.can_run && c.status === "finished" && <><Scores games={reported} onEdit={setSheet} /><Courts live={live} onEdit={setSheet} /></>}
 
     <section aria-label="Standings"><FlatTitle>Standings</FlatTitle>
-      {!done ? <div className="flex items-center gap-3"><span className="flex shrink-0 -space-x-1.5">{c.entries.slice(0, 4).map((e) => <span key={e.player_id} className="rounded-full" style={{ boxShadow: "0 0 0 2px var(--pp-bg)" }}><Face name={e.name} size={36} me={e.player_id === userId} /></span>)}</span>
+      {!done ? <div className="flex items-center gap-3"><span className="flex shrink-0 -space-x-1.5">{c.entries.slice(0, 4).map((e) => <span key={e.player_id} className="rounded-full" style={{ boxShadow: "0 0 0 2px var(--pp-bg)" }}><Face name={e.name} id={e.player_id} size={36} me={e.player_id === userId} /></span>)}</span>
           <Quiet>{count(c.entries.length, "player")}. Places show after the first confirmed score.</Quiet></div> : <>
         <div aria-hidden="true" className={`${standingGrid} pb-1 text-sm font-semibold`} style={{ color: INK_2 }}><span /><span /><span className="text-center">W–L</span><span className="text-right">Points</span></div>
         <ol>{rows.map((r) => { const me = r.player_id === userId; return <li key={r.player_id} className={`${standingGrid} min-h-[60px] border-t py-2`} style={flatLine}>
           <span className="grid h-8 w-8 place-items-center rounded-full text-[20px] leading-none" style={{ ...numStyle, ...(r.place === 1 && r.played ? { background: ACTION, color: ON_ACTION } : { color: r.played ? INK : INK_2 }) }}>{r.played ? r.place : "–"}</span>
-          <span className="flex min-w-0 items-center gap-2.5"><Face name={r.name} size={36} me={me} /><span className="min-w-0"><b className="line-clamp-2 break-words text-[15px] leading-tight" style={{ color: INK }}>{r.name}{me ? " (you)" : ""}</b>{r.withdrawn && <span className="block text-sm" style={{ color: INK_2 }}>Left early</span>}</span></span>
+          <span className="flex min-w-0 items-center gap-2.5"><Face name={r.name} id={r.player_id} size={36} me={me} /><span className="min-w-0"><b className="line-clamp-2 break-words text-[15px] leading-tight" style={{ color: INK }}>{r.name}{me ? " (you)" : ""}</b>{r.withdrawn && <span className="block text-sm" style={{ color: INK_2 }}>Left early</span>}</span></span>
           <span className="text-center text-[24px] leading-none" style={{ ...numStyle, color: INK }}><span className="sr-only">{r.won} won, {r.played - r.won} lost</span><span aria-hidden="true">{r.won}–{r.played - r.won}</span></span>
           <span className="text-right text-[15px] font-semibold tabular-nums" style={{ color: r.diff > 0 ? ACCENT_INK : INK_2 }}>{signed(r.diff)}</span></li>; })}</ol>
         <p className="mt-2 text-sm" style={{ color: INK_2 }}>Best share of games won, then point difference. Only confirmed scores count.</p></>}</section>
@@ -158,13 +158,13 @@ function Playing({ sb, c, userId, busy, error, act }: Props) {
 
     {c.status === "live" && me?.status === "active" && !mine && <TextButton danger disabled={busy} onClick={() => { if (window.confirm("Leave the round robin? Your games left are cancelled. Finished games stay in the standings.")) void act(() => leaveCompetition(sb, c.id, userId)); }}>Leave the round robin</TextButton>}
     {c.can_run && c.status === "live" && <RunSettings sb={sb} c={c} userId={userId} busy={busy} act={act} left={c.games.length - done - reported.length} />}
-    {c.status === "finished" && <LinkButton href={`#/play/${c.day_id}`}>Back to the play day</LinkButton>}
+    {c.status === "finished" && <LinkButton href={`#/play/${c.day_id}`}>Back to the event</LinkButton>}
 
-    {game && <GameSheet sb={sb} game={game} kind={kind(game)} busy={busy} failed={failed} act={act} onClose={() => setSheet(null)} />}
+    {game && <GameSheet sb={sb} game={game} kind={kind(game)} busy={busy} failed={failed} act={act} userId={userId} onClose={() => setSheet(null)} />}
     {swapGame && <BottomSheet label="Change players" onClose={() => setSwap(null)}>{(shut) => <div className="space-y-3 pb-2">
       <h2 className="text-xl font-extrabold" style={{ color: INK }}>{swapOut ? `Swap ${swapOut.name} with` : "Who do you want to swap?"}</h2>
       {failed}
-      {swapOut ? <ul>{swapChoices(swapGame, swapOut.player_id, c.entries, c.games).map((p) => <PickRow key={p.player_id} name={p.name} busy={busy} label={`Swap with ${p.name}`}
+      {swapOut ? <ul>{swapChoices(swapGame, swapOut.player_id, c.entries, c.games).map((p) => <PickRow key={p.player_id} id={p.player_id} name={p.name} busy={busy} label={`Swap with ${p.name}`}
           detail={p.how === "side" ? "Changes sides" : p.how === "rest" ? "Resting this round" : "They trade games this round"} onClick={() => void act(() => swapMatchPlayer(sb, swapGame.id, swapOut.player_id, p.player_id)).then((ok) => { if (ok) shut(); })} />)}</ul>
         : <Court label={versus(swapGame)} size={2} a={swapGame.players.filter((p) => p.side === "a")} b={swapGame.players.filter((p) => p.side === "b")} onPick={(out) => setSwap({ game: swapGame.id, out })} />}
     </div>}</BottomSheet>}

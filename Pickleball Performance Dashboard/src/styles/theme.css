@@ -165,7 +165,7 @@
   --color-page: var(--pp-bg);
   --font-display: 'Inter', system-ui, sans-serif;
   --font-body: 'Inter', system-ui, sans-serif;
-  --font-num: 'Barlow Condensed', 'Inter', system-ui, sans-serif;
+  --font-num: 'Barlow Condensed', 'Condensed Stand-in', 'Condensed Small', 'Inter', system-ui, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -303,14 +303,25 @@
   --pp-switch-thumb: #ffffff;
 }
 
-/* Players arriving on the drawn court (club screens). A transition, so a quick second swap never restarts it. */
-.court-in {
-  transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out);
-}
+/* Club screens (community/): the floodlit queue, the paper ticket, and players arriving on court.
+   Arrivals are transitions, so a quick second change never restarts them. */
+.lights{--pp-bg:#0e1a13;--pp-surface:#1b2c22;--pp-surface-2:#2b3f33;--pp-ink:#f2f5f1;--pp-ink-2:#c6d3ca;--pp-ink-3:#a9b8ae;--pp-line:#31463a;--pp-line-strong:#6d8576;--pp-accent-ink:#7fd796;--pp-action-soft:#3a331a;--pp-strong:#f2f5f1;--pp-on-strong:#16271e;--pp-danger:#ff8fa3;--pp-green:#3fbf63;--pp-green-fill:#3fbf63;--pp-on-green:#0c1611;color:#f2f5f1;color-scheme:dark;background:radial-gradient(90% 260px at 12% 0,rgb(255 243 196/.2),transparent),radial-gradient(90% 260px at 88% 0,rgb(255 243 196/.2),transparent),#0e1a13}
+.paper{--pp-bg:#fff;--pp-surface:#fff;--pp-surface-2:#ece3c6;--pp-ink:#121a15;--pp-ink-2:#36423a;--pp-ink-3:#56625a;--pp-line:#cfc49f;--pp-line-strong:#857b5b;color:#121a15;color-scheme:light}.paper>.ticket{background:#f6efd9}
+.ticket{background:#f6efd9}
+.stand{transition:opacity 220ms cubic-bezier(.23,1,.32,1),transform 260ms cubic-bezier(.23,1,.32,1)}@starting-style{.stand{opacity:0;transform:translateY(-14px) scale(.95)}}
+.serve{animation:serve 620ms cubic-bezier(.23,1,.32,1) both}@keyframes serve{from{opacity:0;transform:translate(-70px,46px) scale(.8) rotate(-120deg)}}
+@supports(animation-timeline:scroll()){@media(prefers-reduced-motion:no-preference){.drift{animation:drift linear both;animation-timeline:scroll();animation-range:0 420px}@keyframes drift{to{transform:translateY(70px) scale(1.06)}}}}
+.ticket{-webkit-mask:radial-gradient(circle 11px at 0 var(--cut),#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 11px at 100% var(--cut),#0000 98%,#000) right/51% 100% no-repeat;mask:radial-gradient(circle 11px at 0 var(--cut),#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 11px at 100% var(--cut),#0000 98%,#000) right/51% 100% no-repeat}
+.stand { transition: opacity 220ms var(--ease-out), transform 260ms var(--ease-out); }
+.toast-in { transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out); }
+.serve { animation: serve 620ms var(--ease-out) both; }
 @starting-style {
-  .court-in { opacity: 0; transform: scale(0.95); }
+  .stand { opacity: 0; transform: translateY(-14px) scale(.95); }
+  .toast-in { opacity: 0; transform: translateY(-12px); }
 }
+@keyframes serve { from { opacity: 0; transform: translate(-70px, 46px) scale(.8) rotate(-120deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .court-in { transition: opacity 200ms ease; }
-  @starting-style { .court-in { transform: none; } }
+  .stand, .toast-in { transition: opacity 200ms ease; }
+  .serve { animation: none; }
+  @starting-style { .stand, .toast-in { transform: none; } }
 }

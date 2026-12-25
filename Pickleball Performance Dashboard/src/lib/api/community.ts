@@ -1,5 +1,5 @@
-// Communities, play days and the queue (database update 20). Every rule is checked in the
-// database; these helpers only call it.
+// Clubs, events (play days in the database) and the queue: database updates 20, 22 and 23. Every rule is
+// checked in the database; these helpers only call it. A club admin is an "organizer" there.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BuddyLevel } from "./buddy";
 import type { GameFormat, QueueEntry, QueueGame, Track } from "../community/queue";
@@ -15,22 +15,44 @@ export type ClubDay = {
   id: string; starts_at: string; court_count: number; status: DayStatus; is_queuemaster: boolean;
   checked_in: number; my_status: "waiting" | "held" | "called" | "playing" | null; my_games: number; competitions?: DayCompetition[];
 };
-export type Club = {
-  id: string; name: string; home_court: string | null; role: "member" | "organizer"; level: BuddyLevel;
-  /** Organizers only. */ join_code: string | null; members: number; days: ClubDay[];
+/** A club's days so far, for members. */
+export type ClubHistory = { id: string; days: ClubDay[] };
+export type ClubRole = "creator" | "admin" | "member";
+/** A club in a list. `cover` is the drawn court shown until there is a photo. */
+export type ClubCard = {
+  id: string; name: string; home_court: string | null; about: string | null; cover: string; photo_path: string | null; is_open: boolean;
+  members: number; mine: ClubRole | "requested" | null; /** People waiting for an answer, for admins. */ requests: number;
 };
+/** One club. The level and creator are for members, the code for admins. */
+export type Club = ClubCard & { level: BuddyLevel | null; creator_id: string | null; join_code: string | null };
+export type ClubRequest = {
+  player_id: string; display_name: string; level: BuddyLevel; note: string | null;
+  /** Empty when they want to join the club, otherwise the event they want to come to. */ event_id: string | null; event_name: string | null; starts_at: string | null;
+};
+export type EventStatus = "going" | "waitlist" | "invited" | "asked" | "declined";
+type EventInfo = {
+  id: string; community_id: string; club: string; cover: string; photo_path: string | null; name: string | null; place: string | null;
+  starts_at: string; ends_at: string | null; player_limit: number | null; status: DayStatus; my_status: EventStatus | null;
+};
+export type EventCard = EventInfo & {
+  court_count: number; checked_in: boolean; waitlist_place: number | null; is_queuemaster: boolean; going: number; waiting: number; faces: { player_id: string; name: string }[];
+};
+/** What someone who cannot open the event yet sees. */
+export type EventPreview = EventInfo & { is_open: boolean; going: number; link_ok: boolean };
+export type EventPerson = { player_id: string; name: string; level: BuddyLevel; status: Exclude<EventStatus, "declined">; checked_in: boolean; guest: boolean };
 export type ClubMember = { player_id: string; display_name: string; role: "member" | "organizer"; level: BuddyLevel; status: "active" | "removed" };
-export type ClubPreview = { name: string; home_court: string | null; members: number; joined: boolean };
-export type PlayDay = {
-  id: string; community_id: string; club: string; starts_at: string; court_count: number; status: DayStatus;
-  queuemaster_id: string | null; queuemaster_name: string | null; level: BuddyLevel; is_organizer: boolean; can_run: boolean;
-  queue: QueueEntry[]; games: QueueGame[];
-  /** Missing before database update 22, so competitions stay hidden. */ competitions?: DayCompetition[];
+/** One event with its queue and games. */
+export type PlayDay = EventInfo & {
+  is_open: boolean; court_count: number; level: BuddyLevel; is_member: boolean; is_organizer: boolean; can_run: boolean;
+  queuemasters: { player_id: string; name: string }[]; /** Whether you pick the queuemasters, and who does. */ can_pick: boolean; picker: string | null;
+  /** Admins only, while the guest link is on. */ guest_code: string | null;
+  /** Invited people and requests are listed for admins only. */ people: EventPerson[];
+  queue: QueueEntry[]; games: QueueGame[]; competitions: DayCompetition[];
 };
 export type Competition = {
   id: string; kind: "round_robin"; name: string; play_format: GameFormat; status: DayCompetition["status"];
   community_id: string; club: string; day_id: string; day_status: DayStatus; starts_at: string; court_count: number;
-  can_run: boolean; is_queuemaster: boolean; busy_courts: number[]; busy: string[]; entries: Entry[]; games: Match[];
+  can_run: boolean; busy_courts: number[]; busy: string[]; entries: Entry[]; games: Match[];
 };
 /** Leveling games that count since the level was last set: up to 5. */
 export type LevelProgress = { player_id: string; display_name: string; level: BuddyLevel; games: number; won: number; suggested_level: BuddyLevel | null };
@@ -42,34 +64,73 @@ async function call<T = void>(sb: SupabaseClient, fn: string, args: Record<strin
   return data as T;
 }
 
-/** The player's clubs. Null before database update 20, so the club section stays hidden. */
-export async function listMyCommunities(sb: SupabaseClient): Promise<Club[] | null> {
-  const { data, error } = await sb.rpc("my_communities");
-  return error || !Array.isArray(data) ? null : data as Club[];
+/** Your clubs and requests. Null before database update 23, so the club section stays hidden. */
+export async function listMyClubs(sb: SupabaseClient): Promise<ClubCard[] | null> {
+  const { data, error } = await sb.rpc("club_list", { p_search: null, p_mine: true });
+  return error || !Array.isArray(data) ? null : data as ClubCard[];
 }
-export const previewCommunity = (sb: SupabaseClient, code: string) => call<ClubPreview>(sb, "community_by_code", { p_code: code });
-export const joinCommunity = (sb: SupabaseClient, code: string) => call<string>(sb, "join_community", { p_code: code });
+/** Every club, or the ones whose name, place or full code matches. */
+export const findClubs = async (sb: SupabaseClient, search: string) => (await call<ClubCard[] | null>(sb, "club_list", { p_search: search || null, p_mine: false })) ?? [];
+export const getClub = (sb: SupabaseClient, id: string) => call<Club>(sb, "club", { p_community: id });
+/** Events that are not finished: of one club, or all of yours. */
+export const listEvents = async (sb: SupabaseClient, club?: string) => (await call<EventCard[] | null>(sb, "club_events", { p_community: club ?? null })) ?? [];
+/** The days of a club you are in, finished ones included, with their round robins. */
+export async function listClubDays(sb: SupabaseClient, id: string): Promise<ClubDay[]> {
+  const { data, error } = await sb.rpc("my_communities");
+  return error || !Array.isArray(data) ? [] : (data as ClubHistory[]).find((c) => c.id === id)?.days ?? [];
+}
+
 export const createCommunity = (sb: SupabaseClient, name: string, homeCourt: string) => call<string>(sb, "create_community", { p_name: name, p_home_court: homeCourt || null });
+export type ClubEdit = { name: string; place: string; about: string; cover: string; photo_path: string | null; is_open: boolean };
+export const editClub = (sb: SupabaseClient, id: string, v: ClubEdit) =>
+  call(sb, "edit_club", { p_community: id, p_name: v.name, p_place: v.place, p_about: v.about, p_cover: v.cover, p_photo_path: v.photo_path, p_open: v.is_open });
+export const handOverClub = (sb: SupabaseClient, id: string, player: string) => call(sb, "hand_over_club", { p_community: id, p_player: player });
+export const deleteClub = (sb: SupabaseClient, id: string) => call(sb, "delete_club", { p_community: id });
+/** Open clubs let you in right away; a private club gets a request. */
+export const askToJoin = (sb: SupabaseClient, id: string, note = "") => call<"joined" | "requested">(sb, "ask_to_join", { p_community: id, p_note: note || null });
+export const cancelJoinRequest = (sb: SupabaseClient, id: string) => call(sb, "cancel_join_request", { p_community: id });
+export const listClubRequests = async (sb: SupabaseClient, id: string) => (await call<ClubRequest[] | null>(sb, "club_requests", { p_community: id })) ?? [];
+/** "undo" takes back an answer from the last 10 minutes. */
+export const answerRequest = (sb: SupabaseClient, club: string, r: Pick<ClubRequest, "player_id" | "event_id">, answer: "accept" | "decline" | "undo") => r.event_id
+  ? call(sb, "answer_event_request", { p_day: r.event_id, p_player: r.player_id, p_answer: answer })
+  : call(sb, "answer_join_request", { p_community: club, p_player: r.player_id, p_answer: answer });
 export const leaveCommunity = (sb: SupabaseClient, id: string) => call(sb, "leave_community", { p_community: id });
 export const renewCommunityCode = (sb: SupabaseClient, id: string) => call<string>(sb, "renew_community_code", { p_community: id });
 export const listClubMembers = async (sb: SupabaseClient, id: string) => (await call<ClubMember[] | null>(sb, "community_people", { p_community: id })) ?? [];
 export const setClubMember = (sb: SupabaseClient, id: string, player: string, change: { role?: ClubMember["role"]; level?: BuddyLevel; status?: ClubMember["status"] }) =>
   call(sb, "set_community_member", { p_community: id, p_player: player, p_role: change.role ?? null, p_level: change.level ?? null, p_status: change.status ?? null });
 
-/** `date` and `time` are what the organizer's clock says; the date is kept so games are saved on the right day. */
-export const createPlayDay = (sb: SupabaseClient, club: string, date: string, time: string, courts: number) =>
-  call<string>(sb, "create_play_day", { p_community: club, p_starts_at: new Date(`${date}T${time}`).toISOString(), p_play_on: date, p_courts: courts });
+export type EventEdit = { name: string; date: string; start: string; end: string; place: string; courts: number; limit: number | null; /** Left out when you may not pick them. */ queuemasters: string[] | null };
+/** Creates an event, or changes one when `day` is given. The date and times are what the admin's clock says. */
+export const saveEvent = (sb: SupabaseClient, club: string, day: string | null, v: EventEdit) => call<string>(sb, "save_event", {
+  p_community: club, p_day: day, p_name: v.name, p_starts_at: new Date(`${v.date}T${v.start}`).toISOString(), p_ends_at: v.end ? new Date(`${v.date}T${v.end}`).toISOString() : null,
+  p_play_on: v.date, p_place: v.place, p_courts: v.courts, p_limit: v.limit, p_queuemasters: v.queuemasters });
+export const cancelEvent = (sb: SupabaseClient, day: string) => call(sb, "cancel_event", { p_day: day });
+export const setEventLink = (sb: SupabaseClient, day: string, on: boolean) => call<string | null>(sb, "set_event_link", { p_day: day, p_on: on });
+export const inviteToEvent = (sb: SupabaseClient, day: string, players: string[]) => call(sb, "invite_to_event", { p_day: day, p_players: players });
+export const goToEvent = (sb: SupabaseClient, day: string, code: string | null = null) => call<"going" | "waitlist" | "asked">(sb, "go_to_event", { p_day: day, p_code: code });
+/** Yourself, or `player` when you are an admin. */
+export const leaveEvent = (sb: SupabaseClient, day: string, player?: string) => call(sb, "leave_event", { p_day: day, p_player: player ?? null });
+export const previewEvent = (sb: SupabaseClient, day: string, code: string | null) => call<EventPreview>(sb, "event_preview", { p_day: day, p_code: code });
 export const getPlayDay = (sb: SupabaseClient, day: string) => call<PlayDay>(sb, "play_day", { p_day: day });
 export const setPlayDay = (sb: SupabaseClient, day: string, change: { status?: "open" | "closed"; courts?: number }) =>
   call(sb, "set_play_day", { p_day: day, p_status: change.status ?? null, p_courts: change.courts ?? null });
-export const setQueuemaster = (sb: SupabaseClient, day: string, player: string | null) => call(sb, "set_queuemaster", { p_day: day, p_player: player });
 
+/** Checks you in and puts you in line. */
 export const joinQueue = (sb: SupabaseClient, day: string, track: Track, format: GameFormat) => call(sb, "join_queue", { p_day: day, p_track: track, p_format: format });
 /** "held" keeps the place while resting, "waiting" is back in line, "left" leaves. */
 export const setQueueEntry = (sb: SupabaseClient, entry: string, status: "waiting" | "held" | "left") => call(sb, "set_queue_entry", { p_entry: entry, p_status: status });
 export const moveInQueue = (sb: SupabaseClient, entry: string, place: number) => call(sb, "move_in_queue", { p_entry: entry, p_place: place });
 
-export const callGame = (sb: SupabaseClient, day: string, court: number, a: string[], b: string[]) => call(sb, "call_pairing", { p_day: day, p_court: court, p_side_a: a, p_side_b: b });
+/** Puts someone who checked in back in line. */
+export const addToQueue = (sb: SupabaseClient, day: string, player: string, track: Track, format: GameFormat) => call<string>(sb, "add_to_queue", { p_day: day, p_player: player, p_track: track, p_format: format });
+export const setQueueKind = (sb: SupabaseClient, entry: string, track: Track, format: GameFormat) => call(sb, "set_queue_kind", { p_entry: entry, p_track: track, p_format: format });
+
+export const callGame = (sb: SupabaseClient, day: string, court: number, a: string[], b: string[], format: GameFormat) =>
+  call<string>(sb, "call_pairing", { p_day: day, p_court: court, p_side_a: a, p_side_b: b, p_format: format });
+/** Doubles: the two who come in, the first on side a. Singles: one from each side who goes back in line. */
+export const setGameFormat = (sb: SupabaseClient, game: string, format: GameFormat, players: string[]) => call(sb, "set_pairing_format", { p_pairing: game, p_format: format, p_players: players });
+export const moveGame = (sb: SupabaseClient, game: string, court: number) => call(sb, "move_pairing", { p_pairing: game, p_court: court });
 export const startGame = (sb: SupabaseClient, game: string) => call(sb, "start_pairing", { p_pairing: game });
 export const callOffGame = (sb: SupabaseClient, game: string) => call(sb, "call_off_pairing", { p_pairing: game });
 export const swapPlayer = (sb: SupabaseClient, game: string, out: string, into: string) => call(sb, "swap_pairing_player", { p_pairing: game, p_out: out, p_in: into });
@@ -102,7 +163,7 @@ export async function listTeammates(sb: SupabaseClient, pairing: string): Promis
   return error || !Array.isArray(data) ? [] : data as Teammate[];
 }
 
-/** Courts ready for the player and scores to confirm, for the number on the Community tab. */
+/** Courts ready, scores to confirm, invites, and requests to answer, for the number on the Community tab. */
 export async function countCommunityWaiting(sb: SupabaseClient): Promise<number> {
   const { data, error } = await sb.rpc("community_waiting");
   return error || typeof data !== "number" ? 0 : data;
@@ -115,5 +176,5 @@ export function communityErrorText(message: string): string {
   if (/schema cache|PGRST20[02]/i.test(message)) {
     return "Clubs need a database update. Run supabase/scripts/check_database.sql to see which file is missing in the Supabase SQL Editor, then reload.";
   }
-  return message.replace(/^community:\s*/, "").replace(/^./, (c) => c.toUpperCase());
+  return message.replace(/^community:\s*/, "").replace(/an organizer/g, "a club admin").replace(/your organizer/g, "your club's admin").replace(/play day/g, "event").replace(/^./, (c) => c.toUpperCase());
 }

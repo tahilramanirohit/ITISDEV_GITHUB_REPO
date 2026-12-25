@@ -66,6 +66,33 @@ export function suggestGame(queue: readonly QueueEntry[], games: readonly QueueG
   return null;
 }
 
+/**
+ * A queuemaster wants this format, whatever the players asked for. `keep` stays in the game as far as
+ * it fits: going to singles keeps the longest wait and the closest level, going to doubles adds two
+ * from the line. People who asked for this format come first. Practice and competition never mix.
+ */
+export function gameAs(format: GameFormat, queue: readonly QueueEntry[], games: readonly QueueGame[], keep: readonly string[] = []): Lineup | null {
+  const line = queue.filter((e) => e.status === "waiting"), order = new Map(line.map((e, i) => [e.id, i]));
+  const kept = line.filter((e) => keep.includes(e.player_id)), need = format === "singles" ? 1 : 3;
+  for (const first of kept.length ? kept.slice(0, 1) : line) {
+    const gap = (e: QueueEntry) => Math.abs(RANK[e.level] - RANK[first.level]);
+    const rank = (e: QueueEntry) => (keep.includes(e.player_id) ? 0 : e.play_format === format ? 1 : 2);
+    const picked = line.filter((e) => e !== first && e.track === first.track)
+      .sort((x, y) => rank(x) - rank(y) || gap(x) - gap(y) || order.get(x.id)! - order.get(y.id)!).slice(0, need);
+    if (picked.length < need) continue;
+    const [a, b] = need === 1 ? [[first], picked] : split([first, ...picked], partnersToday(games));
+    return { track: first.track, play_format: format, a, b };
+  }
+  return null;
+}
+
+/** The two who join when a called singles game becomes doubles, one for each side. Null when the line is too short. */
+export function twoMore(queue: readonly QueueEntry[], track: Track): [QueueEntry, QueueEntry] | null {
+  const line = queue.filter((e) => e.status === "waiting" && e.track === track);
+  const [x, y] = [...line.filter((e) => e.play_format === "doubles"), ...line.filter((e) => e.play_format !== "doubles")];
+  return x && y ? [x, y] : null;
+}
+
 /** How many games are called before this player's. Null while there are not enough players for theirs. */
 export function gamesAhead(queue: readonly QueueEntry[], games: readonly QueueGame[], playerId: string): number | null {
   let line = queue.filter((e) => e.status === "waiting");

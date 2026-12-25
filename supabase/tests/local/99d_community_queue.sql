@@ -25,6 +25,7 @@ select tests.be(1);
 select tests.expect_error($$ select public.create_community('  ') $$, 'a club needs a name');
 insert into tests.v (k, id) select 'club', public.create_community('Kitchen Line Club', 'Court 9');
 update tests.v set t = (public.my_communities() -> 0 ->> 'join_code') where k = 'club';
+select public.edit_club(tests.g('club'), 'Kitchen Line Club', 'Court 9', null, null, null, true);
 select tests.expect_true((select t ~ '^[A-HJ-NP-Z2-9]{8}$' from tests.v where k = 'club'), 'the organizer gets a join code without look-alikes');
 select tests.be(8);
 select tests.expect_true(public.my_communities() = '[]', 'a stranger has no clubs');
@@ -55,7 +56,7 @@ select tests.be(1);
 select public.set_queuemaster(tests.g('day'), tests.u(2));
 select tests.be(2);
 select public.set_play_day(tests.g('day'), 'open');
-select tests.expect_error($$ select public.join_queue(tests.g('day'), 'competition', 'doubles') $$, 'the queuemaster is never in the line');
+select public.set_queue_entry(public.join_queue(tests.g('day'), 'competition', 'doubles'), 'left'); -- a queuemaster can play too
 select tests.expect_error($$ select public.set_queuemaster(tests.g('day'), null) $$, 'and cannot hand over the job');
 select tests.be(8);
 select tests.expect_error($$ select public.join_queue(tests.g('day'), 'competition', 'doubles') $$, 'a stranger cannot join the queue');

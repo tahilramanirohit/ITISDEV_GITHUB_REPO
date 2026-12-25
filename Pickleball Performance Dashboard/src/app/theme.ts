@@ -95,7 +95,7 @@ export const DOT_BG = "none";
 export const DISPLAY_FONT = "'Inter',system-ui,-apple-system,sans-serif";
 export const BODY_FONT = "'Inter',system-ui,-apple-system,sans-serif";
 /** Scoreboard numerals for stats, scores and counts. */
-export const NUM_FONT = "'Barlow Condensed','Inter',system-ui,sans-serif";
+export const NUM_FONT = "'Barlow Condensed','Condensed Stand-in','Condensed Small','Inter',system-ui,sans-serif";
 
 // ── Appearance (light, dark or follow the device) ──────────────────────────
 export type Appearance = "system" | "light" | "dark";

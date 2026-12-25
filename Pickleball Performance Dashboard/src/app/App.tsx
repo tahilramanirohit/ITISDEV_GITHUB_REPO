@@ -24,7 +24,12 @@ const NewSessionPage = lazy(() => import("./sessions/NewSessionPage"));
 const ProgressPage = lazy(() => import("./progress/ProgressPage"));
 const PlayersPage = lazy(() => import("./players/PlayersPage"));
 const ClubPage = lazy(() => import("./community/ClubPage"));
-const PlayDayPage = lazy(() => import("./community/PlayDayPage"));
+const FindClubsPage = lazy(() => import("./community/FindClubsPage"));
+const ClubFormPage = lazy(() => import("./community/ClubFormPage"));
+const RequestsPage = lazy(() => import("./community/RequestsPage"));
+const EventPage = lazy(() => import("./community/EventPage"));
+const EventFormPage = lazy(() => import("./community/EventFormPage"));
+const QueuePage = lazy(() => import("./community/QueuePage"));
 const CompetitionPage = lazy(() => import("./community/CompetitionPage"));
 const SharedReportPage = lazy(() => import("./partners/SharedReportPage"));
 const SessionDetail = lazy(() => import("./sessions/SessionDetail"));
@@ -178,8 +183,15 @@ function SignedInApp({ sb, cfg }: { sb: SupabaseClient; cfg: AppConfig }) {
           {/* The Community tab: clubs, then partners, Find and Shared. */}
           <Route path="/players" element={<PlayersPage sb={sb} userId={user.id} />} />
           <Route path="/community" element={<Navigate to="/players" replace />} />
+          <Route path="/clubs/find" element={<FindClubsPage sb={sb} />} />
+          <Route path="/clubs/new" element={<ClubFormPage sb={sb} />} />
           <Route path="/clubs/:clubId" element={<ClubPage sb={sb} userId={user.id} />} />
-          <Route path="/play/:dayId" element={<PlayDayPage sb={sb} userId={user.id} />} />
+          <Route path="/clubs/:clubId/edit" element={<ClubFormPage sb={sb} />} />
+          <Route path="/clubs/:clubId/requests" element={<RequestsPage sb={sb} />} />
+          <Route path="/clubs/:clubId/event" element={<EventFormPage sb={sb} userId={user.id} />} />
+          <Route path="/play/:dayId" element={<EventPage sb={sb} userId={user.id} />} />
+          <Route path="/play/:dayId/edit" element={<EventFormPage sb={sb} userId={user.id} />} />
+          <Route path="/play/:dayId/queue" element={<QueuePage sb={sb} userId={user.id} />} />
           <Route path="/competition/:competitionId" element={<CompetitionPage sb={sb} userId={user.id} />} />
           {/* Buddy and Partners are part of the Community tab now; old links still land in the right section. */}
           <Route path="/buddy" element={<Navigate to="/players?section=find" replace />} />
