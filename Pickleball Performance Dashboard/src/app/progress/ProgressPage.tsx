@@ -7,7 +7,7 @@ import { listJournalSummaries } from "../../lib/api/capture";
 import { listMyPeerRatings } from "../../lib/api/partners";
 import { addGoal, closeGoal, listGoals } from "../../lib/api/goals";
 import { listCourtTests } from "../../lib/api/courtTests";
-import { SELF_SKILLS, SKILL_INFO, type ErrorLevel } from "../../lib/coaching/selfAssessment";
+import { SELF_SKILLS, SKILL_INFO } from "../../lib/coaching/selfAssessment";
 import { daysSince, goalWeeks, weeksLabel } from "../../lib/coaching/goals";
 import { goalDue, goalSentence, goalState, MAX_ACTIVE_GOALS, suggestGoals, type NewGoal, type PlayerGoal } from "../../lib/coaching/trackGoals";
 import { ratingTrend, sessionRating, skillLevels, TRACK_LABELS, TRACKS, type Track, type TrackRating } from "../../lib/coaching/tracks";
@@ -44,12 +44,6 @@ function readTrack(): Track {
 const shortDate = (iso: string | null | undefined) =>
   iso ? new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "";
 
-const ERROR_STYLE: Record<ErrorLevel, { height: number; color: string; label: string }> = {
-  many: { height: 44, color: WARN, label: "Many" },
-  some: { height: 28, color: ACTION, label: "Some" },
-  few: { height: 14, color: CHECK, label: "Few" },
-};
-
 /** Other players' average rating by session, as a labelled line. */
 function Trend({ points }: { points: { date: string; value: number }[] }) {
   const w = 330, top = 34, base = 118;
@@ -84,7 +78,7 @@ function Ring({ percent }: { percent: number }) {
 }
 
 /** Detail screens behind the overview's rows (Progress v2, 22 Nov: short overview, details on tap). */
-const VIEWS = ["goals", "games", "jar", "habits", "checkins", "history"] as const;
+const VIEWS = ["goals", "games", "jar", "habits", "history"] as const;
 type View = (typeof VIEWS)[number];
 
 const primary = `flex min-h-[52px] w-full items-center justify-center rounded-full px-4 text-center text-base font-extrabold ${pressable}`;
@@ -188,9 +182,8 @@ export default function ProgressPage({ sb, userId }: { sb: SupabaseClient; userI
   const jar = pickleJar(jarSessions);
   const quests = weeklyQuests(jarSessions, today);
   const questsDone = quests.filter((q) => q.done).length;
-  const waiting = points.filter((p) => !p.checkedIn).reverse();
   const old = allPoints.filter((p) => p.overall != null).reverse();
-  const showResults = results.record || results.gamesWon || results.errors;
+  const showResults = results.record || results.gamesWon;
   const headline = insightHeadline(insights.lines);
   const pairs = insights.lines.filter((l) => l.id.endsWith("-yes"))
     .flatMap((yes) => { const no = insights.lines.find((l) => l.id === `${yes.id.slice(0, -4)}-no`); return no ? [[yes, no] as const] : []; });
@@ -225,7 +218,7 @@ export default function ProgressPage({ sb, userId }: { sb: SupabaseClient; userI
 
   // ── Detail screens ──────────────────────────────────────────────────────
   if (view) {
-    const titles: Record<View, string> = { goals: "Your goals", games: "Games and results", jar: "Pickle's jar", habits: "Sleep and warm-ups", checkins: "Check-ins to do", history: "Your old ratings" };
+    const titles: Record<View, string> = { goals: "Your goals", games: "Games and results", jar: "Pickle's jar", habits: "Sleep and warm-ups", history: "Your old ratings" };
     const suggestions = suggestGoals(track, levels, courtTests ?? [], goals ?? []);
     const full = goalRows.length >= MAX_ACTIVE_GOALS;
     return <div className="space-y-5">
@@ -270,15 +263,11 @@ export default function ProgressPage({ sb, userId }: { sb: SupabaseClient; userI
           </div>
         </div>
         <div className="flex min-w-0 flex-col gap-1.5 rounded-[22px] p-3.5" style={{ background: "color-mix(in srgb, var(--pp-green) 16%, var(--pp-surface))", border: "1px solid color-mix(in srgb, var(--pp-green) 30%, var(--pp-line))" }}>
-          <p className="text-sm font-bold" style={{ color: ACCENT_INK }}>Unforced errors</p>
-          {results.errors ? <>
-            <div role="img" aria-label={`Unforced errors over the last ${results.errors.levels.length} games: ${results.errors.levels.join(", ")}`}
-              className="flex h-12 items-end gap-1">
-              {results.errors.levels.map((level, i) => <i key={i} className="flex-1 rounded-[5px]"
-                style={{ height: ERROR_STYLE[level].height, background: ERROR_STYLE[level].color }} />)}
-            </div>
-            <p className="text-sm" style={{ color: INK_2 }}>{ERROR_STYLE[results.errors.latest].label} now{results.errors.first !== results.errors.latest ? `, was ${results.errors.first}` : ""} · fewer is better</p>
-          </> : <p className="text-sm" style={{ color: INK_2 }}>Check in after a game to see them here.</p>}
+          <p className="text-sm font-bold" style={{ color: ACCENT_INK }}>Consistency</p>
+          {levels.consistency?.from === "players" ? <>
+            <p className="text-[34px] leading-none" style={{ ...numStyle, color: INK }}>{levels.consistency.value}<span className="text-lg" style={{ color: INK_3 }}>/5</span></p>
+            <p className="text-sm" style={{ color: INK_2 }}>Rated by players. Higher means fewer errors.</p>
+          </> : <p className="text-sm" style={{ color: INK_2 }}>Shows once a player rates it.</p>}
         </div>
         <div className="col-span-2 flex items-center gap-3 rounded-[22px] p-3.5" style={{ ...cardStyle, borderTop: `4px solid ${ACTION}` }}>
           <span className="min-w-0 flex-1">
@@ -290,9 +279,9 @@ export default function ProgressPage({ sb, userId }: { sb: SupabaseClient; userI
             <br />last {Math.min(8, points.filter((p) => p.kind !== "solo").length)} games{withBuddies > 0 ? ` · ${withBuddies} with a buddy` : ""}</span>
         </div>
       </section> : <p className="rounded-[14px] px-3 py-2.5 text-sm" style={{ background: SURFACE_2, color: INK_2 }}>
-        Add Won/Lost or unforced errors to 2 games to see your results here.</p>)}
+        Add Won or Lost to 2 games to see your results here.</p>)}
 
-      {view === "jar" && <PickleGrowthCard jar={jar} quests={quests} kindWord={kindWord} planHref={latest ? `#/sessions/${latest.sessionId}?tab=plan` : null} />}
+      {view === "jar" && <PickleGrowthCard jar={jar} quests={quests} kindWord={kindWord} rateHref={latestGame ? `#/sessions/${latestGame.sessionId}?tab=players` : "#/new"} planHref={latest ? `#/sessions/${latest.sessionId}?tab=plan` : null} />}
 
       {view === "habits" && <section aria-label="Before and after your games" className="rounded-[20px] p-4" style={card}>
         <p className="text-xs" style={{ color: INK_3 }}>How often you win with and without each habit.</p>
@@ -303,14 +292,8 @@ export default function ProgressPage({ sb, userId }: { sb: SupabaseClient; userI
         <p className="mt-2 text-xs" style={{ color: INK_3 }}>Patterns in your own entries, not medical advice.</p>
       </section>}
 
-      {view === "checkins" && <section aria-label="Check-ins to do">
-        {waiting.length ? <ul className="border-b" style={flatLine}>{waiting.slice(0, 10).map((p) => <li key={p.sessionId}>
-          <FlatRow title={p.title} detail={shortDate(p.date)} href={`#/sessions/${p.sessionId}?tab=plan`} /></li>)}</ul>
-          : <p className="text-base" style={{ color: INK_2 }}>All caught up.</p>}
-      </section>}
-
       {view === "history" && <section aria-label="Your old ratings" className="space-y-3">
-        <p className="text-base" style={{ color: INK_2 }}>What you rated yourself before check-ins replaced it. Kept to look back on. It doesn't count toward goals or progress.</p>
+        <p className="text-base" style={{ color: INK_2 }}>What you rated yourself before ratings from other players replaced it. Kept to look back on. It doesn't count toward goals or progress.</p>
         <ul className="border-b" style={flatLine}>{old.map((p) => <li key={p.sessionId}><a href={`#/sessions/${p.sessionId}?tab=plan`} className={`${flatRow} ${pressable}`} style={flatLine}>
           <span className="min-w-0"><b className="block truncate text-base" style={{ color: INK }}>{p.title}</b><span className="block text-[15px]" style={{ color: INK_2 }}>{shortDate(p.date)}</span></span>
           <span className="shrink-0 text-2xl leading-none" style={{ ...numStyle, color: INK_2 }}>{p.overall!.toFixed(1)}</span></a></li>)}</ul>
@@ -382,12 +365,11 @@ export default function ProgressPage({ sb, userId }: { sb: SupabaseClient; userI
           <section aria-label="More" className="border-b" style={flatLine}>
             {goalRows.length === 0 && <FlatRow href="#/progress?view=goals" title="Your goals" detail={goals == null ? "Coming with the next database update" : `No ${track} goals yet`} />}
             {(track === "competition" || showResults) && <FlatRow href="#/progress?view=games" title={results.record ? `Won ${results.record.won} of ${results.record.won + results.record.lost}` : "Games and results"}
-              detail={results.record ? `Games and results${results.errors ? `. Errors: ${ERROR_STYLE[results.errors.latest].label.toLowerCase()}` : ""}` : "Add Won or Lost to see your record"} />}
+              detail={results.record ? "Games and results" : "Add Won or Lost to see your record"} />}
             {courtTests && track === "practice" && <FlatRow href="#/tests" title="Court tests" detail={!lastTest ? "5 counted drills at the court"
               : retestIn != null && retestIn > 0 ? `Last ${shortDate(lastTest)}. Test again in ${retestIn} day${retestIn === 1 ? "" : "s"}` : `Last ${shortDate(lastTest)}. Time to test again`} />}
             {(track === "competition" || pairs.length > 0) && <FlatRow href="#/progress?view=habits" title="Sleep and warm-ups" detail={headline ?? "How they line up with your games"} />}
             {points.length > 0 && <FlatRow href="#/progress?view=jar" title="Pickle’s jar" detail={`${jar.name}. ${questsDone} of ${quests.length} quests this week`} />}
-            {waiting.length > 0 && <FlatRow href="#/progress?view=checkins" title="Check-ins to do" detail={`${waiting.length} ${kindWord}${waiting.length === 1 ? "" : "s"}`} />}
             {old.length > 0 && <FlatRow href="#/progress?view=history" title="Your old ratings" detail="Kept to look back on" />}
             {points.length < 3 && <FlatRow href="#/example" title="See an example game" detail="What this page looks like after a few games" />}
           </section>

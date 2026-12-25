@@ -93,8 +93,8 @@ function AskSheet({ partners, shares, goalSkills, hasVideo, initialPartner, sess
           {order.map((s) => <Chip key={s} selected={skills.includes(s)} disabled={full && !skills.includes(s)} onClick={() => toggle(s)}>{SKILL_INFO[s].label}</Chip>)}
         </div>
         <div className="mt-4 rounded-[20px] px-4" style={{ ...cardStyle, background: SURFACE_2 }}>
-          {hasVideo ? <PreferenceSwitch label="Share the video" detail="Your check-in, journal and plan stay private." checked={withVideo} onChange={() => setWithVideo(!withVideo)} disabled={busy} />
-          : <p className="py-4 text-base" style={{ color: INK_2 }}>Ratings only. Your check-in, journal and plan stay private.</p>}
+          {hasVideo ? <PreferenceSwitch label="Share the video" detail="Your journal and plan stay private." checked={withVideo} onChange={() => setWithVideo(!withVideo)} disabled={busy} />
+          : <p className="py-4 text-base" style={{ color: INK_2 }}>Ratings only. Your journal and plan stay private.</p>}
         </div>
         {error && <div className="mt-2"><Notice tone="error">{error}</Notice></div>}
         <button type="button" disabled={busy || !partnerId || nothingToDo} onClick={() => void send(close)}
@@ -269,7 +269,7 @@ export function PeerFeedback({ sb, sessionId, hasVideo, selfRatings, peerRatings
           <img src={mascotUrl} alt="" aria-hidden="true" className="h-12 w-9 shrink-0 object-contain" />
           <div className="min-w-0 flex-1">
             <h3 className="text-[15px] font-extrabold" style={{ color: INK }}>Get a partner's view</h3>
-            <p className="mt-0.5 text-[13px]" style={{ color: INK_2 }}>Ask someone who played to rate a skill{hasVideo ? " and leave notes on the video" : ""}. Your check-in, journal and plan stay private.</p>
+            <p className="mt-0.5 text-[13px]" style={{ color: INK_2 }}>Ask someone who played to rate a skill{hasVideo ? " and leave notes on the video" : ""}. Your journal and plan stay private.</p>
           </div>
         </div>
         {error && <div className="mt-3"><Notice tone="warn">{error}</Notice></div>}

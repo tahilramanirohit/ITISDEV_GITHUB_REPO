@@ -117,7 +117,7 @@ export default function SharedReportPage({ sb }: { sb: SupabaseClient; userId: s
           {skills.map((k, i) => <span key={k}>{i > 0 && (i === skills.length - 1 ? " and " : ", ")}<b>{SKILL_INFO[k].label}</b></span>)}.</p>
         <p className="mt-1 text-[13px]" style={{ color: INK_2 }}>
           {withVideo ? "Watch the video below, then rate each skill." : "There's no video in this request: rate from what you saw when you played."}
-          {" "}{owner}'s check-in, journal and plan stay private.</p>
+          {" "}{owner}'s journal and plan stay private.</p>
       </div>}
       {skills.length > 0 && (report.can_rate === false
         ? <DidYouPlay sb={sb} sessionId={s.id} owner={owner} onPlayed={reload} />

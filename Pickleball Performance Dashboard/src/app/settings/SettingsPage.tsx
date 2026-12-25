@@ -148,7 +148,7 @@ export default function SettingsPage({ sb, userId, account, devLinks }: {
       <div className="mt-4"><LargeTextToggle /></div>
     </Card>
     <section className="overflow-hidden rounded-[14px]" style={{ background: WHITE, border: `1px solid ${BORDER}` }} aria-label="More settings">
-      <LinkRow href="#/welcome" title="My game and starting skills" />
+      <LinkRow href="#/welcome" title="My game" />
       <LinkRow href="#/privacy" title="Your data and privacy" />
     </section>
     {devLinks && <Card>

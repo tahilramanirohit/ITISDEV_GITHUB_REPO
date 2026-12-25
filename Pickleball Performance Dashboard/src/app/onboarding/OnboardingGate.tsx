@@ -49,7 +49,7 @@ export function OnboardingGate({ sb, userId, skip, children }: { sb: SupabaseCli
   return <DataUseContext.Provider value={{ analytics: profile?.analytics_opt_in === true, research: profile?.research_opt_in === true }}>{children}</DataUseContext.Provider>;
 }
 
-/** Profile → "Update my answers": the same questions, prefilled. */
+/** Profile → "My game": the same questions, prefilled, without the starting skills. */
 export function OnboardingAgain({ sb, userId }: { sb: SupabaseClient; userId: string }) {
   const navigate = useNavigate();
   const [profile, setProfile] = useState<PlayerProfile | null | undefined>(undefined);

@@ -3,13 +3,15 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BuddyLevel } from "./buddy";
 import type { GameFormat, QueueEntry, QueueGame, Track } from "../community/queue";
+import type { PairMode } from "../community/ladder";
 import type { Entry, Match, PlannedGame } from "../community/roundRobin";
 
 export type DayStatus = "planned" | "open" | "closed";
-/** Leveling games or a round robin on a play day (database update 22). */
+export type RivalAnswer = "waiting" | "accepted" | "declined";
+/** Leveling games, a round robin (database update 22), a ladder night or a club match (update 24) at an event. */
 export type DayCompetition = {
-  id: string; kind: "leveling" | "round_robin"; name: string; play_format: GameFormat | null;
-  status: "signup" | "live" | "finished"; players: number; joined: boolean;
+  id: string; kind: "leveling" | "round_robin" | "ladder" | "club_match"; name: string; play_format: GameFormat | null;
+  status: "signup" | "live" | "finished"; players: number; joined: boolean; /** Club match: what the invited club said. */ rival_answer?: RivalAnswer | null;
 };
 export type ClubDay = {
   id: string; starts_at: string; court_count: number; status: DayStatus; is_queuemaster: boolean;
@@ -50,10 +52,17 @@ export type PlayDay = EventInfo & {
   queue: QueueEntry[]; games: QueueGame[]; competitions: DayCompetition[];
 };
 export type Competition = {
-  id: string; kind: "round_robin"; name: string; play_format: GameFormat; status: DayCompetition["status"];
+  id: string; kind: Exclude<DayCompetition["kind"], "leveling">; name: string; play_format: GameFormat; status: DayCompetition["status"];
   community_id: string; club: string; day_id: string; day_status: DayStatus; starts_at: string; court_count: number;
   can_run: boolean; busy_courts: number[]; busy: string[]; entries: Entry[]; games: Match[];
+  event?: string | null; place?: string | null;
+  /** Ladder: how partners are made, and the last round that was counted. */ pair_mode?: PairMode | null; round_done?: number;
+  /** Club match. */ rival_id?: string | null; rival_name?: string | null; rival_answer?: RivalAnswer | null;
+  /** The clubs whose players you pick, and the members who are going. */ my_sides?: ("a" | "b")[]; bench?: { player_id: string; name: string; level: BuddyLevel; side: "a" | "b" }[];
 };
+/** A club's match against another club. `side` is which one this club is. */
+export type ClubMatch = { id: string; name: string; play_format: GameFormat; status: DayCompetition["status"]; rival_answer: RivalAnswer; side: "a" | "b"; other: string; starts_at: string; event: string | null; won_a: number; won_b: number };
+export type LadderPlace = { play_format: GameFormat; player_id: string; name: string; place: number };
 /** Leveling games that count since the level was last set: up to 5. */
 export type LevelProgress = { player_id: string; display_name: string; level: BuddyLevel; games: number; won: number; suggested_level: BuddyLevel | null };
 export type Teammate = { player_id: string; name: string; same_side: boolean; session_id: string | null };
@@ -74,7 +83,7 @@ export const findClubs = async (sb: SupabaseClient, search: string) => (await ca
 export const getClub = (sb: SupabaseClient, id: string) => call<Club>(sb, "club", { p_community: id });
 /** Events that are not finished: of one club, or all of yours. */
 export const listEvents = async (sb: SupabaseClient, club?: string) => (await call<EventCard[] | null>(sb, "club_events", { p_community: club ?? null })) ?? [];
-/** The days of a club you are in, finished ones included, with their round robins. */
+/** The days of a club you are in, finished ones included, with their competitions. */
 export async function listClubDays(sb: SupabaseClient, id: string): Promise<ClubDay[]> {
   const { data, error } = await sb.rpc("my_communities");
   return error || !Array.isArray(data) ? [] : (data as ClubHistory[]).find((c) => c.id === id)?.days ?? [];
@@ -141,6 +150,23 @@ export const confirmScore = (sb: SupabaseClient, game: string) => call(sb, "conf
 export const createLeveling = (sb: SupabaseClient, day: string) => call<string>(sb, "create_competition", { p_day: day, p_kind: "leveling", p_name: null, p_format: null });
 export const createRoundRobin = (sb: SupabaseClient, day: string, name: string, format: GameFormat) =>
   call<string>(sb, "create_competition", { p_day: day, p_kind: "round_robin", p_name: name, p_format: format });
+export const createLadder = (sb: SupabaseClient, day: string, name: string, format: GameFormat) =>
+  call<string>(sb, "create_competition", { p_day: day, p_kind: "ladder", p_name: name, p_format: format });
+/** `order`: top first. With the same partner all night, partners are next to each other. */
+export const startLadder = (sb: SupabaseClient, id: string, mode: PairMode | null, order: string[]) => call(sb, "start_ladder", { p_competition: id, p_mode: mode, p_order: order });
+export const startLadderRound = (sb: SupabaseClient, id: string, round: number, games: PlannedGame[]) => call(sb, "start_ladder_round", { p_competition: id, p_round: round, p_games: games });
+export const inviteClub = (sb: SupabaseClient, day: string, rival: string, format: GameFormat) => call<string>(sb, "create_club_match", { p_day: day, p_rival: rival, p_format: format });
+export const answerClubMatch = (sb: SupabaseClient, id: string, accept: boolean) => call(sb, "answer_club_match", { p_competition: id, p_accept: accept });
+export const setLineup = (sb: SupabaseClient, id: string, side: "a" | "b", players: string[]) => call(sb, "set_club_lineup", { p_competition: id, p_side: side, p_players: players });
+/** False before database update 24: then only round robins can be added. */
+export const canPlayLadder = async (sb: SupabaseClient, club: string) => { const { data, error } = await sb.rpc("club_ladder_list", { p_community: club }); return !error && Array.isArray(data); };
+/** Empty before database update 24. */
+async function rows<T>(sb: SupabaseClient, fn: string, club: string): Promise<T[]> {
+  const { data, error } = await sb.rpc(fn, { p_community: club });
+  return error || !Array.isArray(data) ? [] : data as T[];
+}
+export const listClubMatches = (sb: SupabaseClient, club: string) => rows<ClubMatch>(sb, "club_matches", club);
+export const listClubLadder = (sb: SupabaseClient, club: string) => rows<LadderPlace>(sb, "club_ladder_list", club);
 export const getCompetition = (sb: SupabaseClient, id: string) => call<Competition>(sb, "competition", { p_competition: id });
 export const joinCompetition = (sb: SupabaseClient, id: string) => call(sb, "join_competition", { p_competition: id });
 export const leaveCompetition = (sb: SupabaseClient, id: string, player: string) => call(sb, "leave_competition", { p_competition: id, p_player: player });

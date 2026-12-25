@@ -100,7 +100,13 @@ checks(n, upd, needs, ok) as (values
        to_regclass('public.event_people') is not null and to_regclass('public.event_queuemasters') is not null
        and to_regprocedure('public.club_list(text, boolean)') is not null and to_regprocedure('public.set_pairing_format(uuid, text, uuid[])') is not null
        and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.play_day(uuid)') and p.prosrc like '%public.event_people%')
-       and exists (select 1 from storage.buckets where id = 'club-photos'))
+       and exists (select 1 from storage.buckets where id = 'club-photos')),
+  -- Running file 22 or 23 again puts back older versions; this catches that.
+  (24, 'pickleproapp_upgrade_24.sql', 'locked starting skills, club against club and ladder nights',
+       to_regclass('public.club_ladder') is not null and to_regprocedure('public.create_club_match(uuid, uuid, text)') is not null
+       and to_regprocedure('public.start_ladder_round(uuid, smallint, jsonb)') is not null
+       and exists (select 1 from pg_trigger t where t.tgname = 'lock_starting_skills' and not t.tgisinternal)
+       and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.competition(uuid)') and p.prosrc like '%rival_answer%'))
 )
 select case when n = 0 then 'Base' else n::text end as "#",
        needs as "What the app needs",

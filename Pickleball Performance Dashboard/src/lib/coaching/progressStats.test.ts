@@ -9,7 +9,7 @@ const assessment = (id: string, extra: Partial<SelfAssessment> = {}) =>
   ({ session_id: id, ratings: { serve: 3, dinking: 2, consistency: 4 }, games_played: null, games_won: null, unforced_errors: null, biggest_struggle: null, trouble_skills: [], updated_at: "", ...extra }) as SelfAssessment;
 const point = (extra: Partial<SessionPoint>): SessionPoint => ({
   sessionId: "s", date: "2026-10-01", title: "", kind: "match", track: "competition", checkedIn: false, overall: null, ratings: {},
-  matchResult: null, gamesPlayed: null, gamesWon: null, errors: null, ...extra,
+  matchResult: null, gamesPlayed: null, gamesWon: null, ...extra,
 });
 
 describe("progress points", () => {
@@ -27,7 +27,7 @@ describe("progress points", () => {
     expect(points.map((p) => [p.track, p.checkedIn])).toEqual([["competition", true], ["practice", false]]);
   });
 
-  it("counts games from the score when there is no check-in", () => {
+  it("counts games from the score when nothing else was saved", () => {
     const [p] = buildPoints([session("a", "2026-10-01", { match_score: "11-7, 9-11, 11-5" })], []);
     expect([p.gamesPlayed, p.gamesWon]).toEqual([3, 2]);
   });
@@ -35,21 +35,20 @@ describe("progress points", () => {
 
 describe("game results", () => {
   it("needs two games before showing a number", () => {
-    const r = gameResults([point({ matchResult: "win", gamesPlayed: 3, gamesWon: 2, errors: "few" })]);
-    expect(r).toEqual({ record: null, gamesWon: null, errors: null });
+    const r = gameResults([point({ matchResult: "win", gamesPlayed: 3, gamesWon: 2 })]);
+    expect(r).toEqual({ record: null, gamesWon: null });
   });
 
-  it("counts recent wins, games won against the window before, and the error trend", () => {
+  it("counts recent wins, games won against the window before", () => {
     const pts = [
       ...Array.from({ length: 8 }, () => point({ gamesPlayed: 3, gamesWon: 1 })),
-      point({ matchResult: "loss", gamesPlayed: 3, gamesWon: 1, errors: "many" }),
-      point({ kind: "solo", matchResult: "win", errors: "few" }), // practice is ignored
-      point({ matchResult: "win", gamesPlayed: 3, gamesWon: 2, errors: "some" }),
-      point({ matchResult: "win", gamesPlayed: 3, gamesWon: 3, errors: "few" }),
+      point({ matchResult: "loss", gamesPlayed: 3, gamesWon: 1 }),
+      point({ kind: "solo", matchResult: "win" }), // practice is ignored
+      point({ matchResult: "win", gamesPlayed: 3, gamesWon: 2 }),
+      point({ matchResult: "win", gamesPlayed: 3, gamesWon: 3 }),
     ];
     const r = gameResults(pts);
     expect(r.record).toEqual({ won: 2, lost: 1, rate: 67 });
     expect(r.gamesWon).toEqual({ won: 5 * 1 + 1 + 2 + 3, played: 24, before: { won: 3, played: 9 } });
-    expect(r.errors).toEqual({ levels: ["many", "some", "few"], latest: "few", first: "many" });
   });
 });

@@ -63,6 +63,7 @@ done
 "${PSQL[@]}" -f "$HERE/local/99d_community_queue.sql" 2>&1 >/dev/null | sed -e 's/^psql:[^ ]* NOTICE:  /  /'
 "${PSQL[@]}" -f "$HERE/local/99f_competitions.sql" 2>&1 >/dev/null | sed -e 's/^psql:[^ ]* NOTICE:  /  /'
 "${PSQL[@]}" -f "$HERE/local/99g_clubs_events.sql" 2>&1 >/dev/null | sed -e 's/^psql:[^ ]* NOTICE:  /  /'
+"${PSQL[@]}" -f "$HERE/local/99h_club_matches_ladder.sql" 2>&1 >/dev/null | sed -e 's/^psql:[^ ]* NOTICE:  /  /'
 "${PSQL[@]}" -f "$HERE/local/99e_account_deletion.sql" 2>&1 >/dev/null | sed -e 's/^psql:[^ ]* NOTICE:  /  /'
 # The self-assessment migration is documented as safe to paste again into an existing project.
 "${PSQL[@]}" -c "set client_min_messages = warning" -f "$MIGRATIONS/20261006090000_self_assessment.sql" >/dev/null
@@ -87,7 +88,8 @@ done
 "${PSQL[@]}" -c "set client_min_messages = warning" -f "$MIGRATIONS/20261226090000_account_deletion.sql" >/dev/null
 "${PSQL[@]}" -c "set client_min_messages = warning" -f "$MIGRATIONS/20261227090000_friendly_competitions.sql" >/dev/null
 "${PSQL[@]}" -c "set client_min_messages = warning" -f "$MIGRATIONS/20261228090000_clubs_events.sql" >/dev/null
-echo "  PASS self-assessment, onboarding, profile, buddy, partner, court-test, peer-feedback, buddy-match, injury, buddy-friends, shot-results, video-comments, buddy-video, tracks, corrections, community, account deletion, competition and event migrations can be applied twice"
+"${PSQL[@]}" -c "set client_min_messages = warning" -f "$MIGRATIONS/20261229090000_club_matches_ladder.sql" >/dev/null
+echo "  PASS self-assessment, onboarding, profile, buddy, partner, court-test, peer-feedback, buddy-match, injury, buddy-friends, shot-results, video-comments, buddy-video, tracks, corrections, community, account deletion, competition, event, club match and ladder migrations can be applied twice"
 # The copy-paste script for the hosted SQL editor must also run cleanly on top.
 "${PSQL[@]}" -c "set client_min_messages = warning" -f "$HERE/../scripts/pickleproapp_upgrade.sql" >/dev/null
 "${PSQL[@]}" -c "set client_min_messages = warning" -f "$HERE/../scripts/pickleproapp_upgrade_2.sql" >/dev/null
@@ -112,8 +114,9 @@ echo "  PASS self-assessment, onboarding, profile, buddy, partner, court-test, p
 "${PSQL[@]}" -c "set client_min_messages = warning" -f "$HERE/../scripts/pickleproapp_upgrade_21.sql" >/dev/null
 "${PSQL[@]}" -c "set client_min_messages = warning" -f "$HERE/../scripts/pickleproapp_upgrade_22.sql" >/dev/null
 "${PSQL[@]}" -c "set client_min_messages = warning" -f "$HERE/../scripts/pickleproapp_upgrade_23.sql" >/dev/null
+"${PSQL[@]}" -c "set client_min_messages = warning" -f "$HERE/../scripts/pickleproapp_upgrade_24.sql" >/dev/null
 "${PSQL[@]}" -f "$HERE/../scripts/check_database.sql" | grep -q MISSING && { echo "  FAIL check_database.sql reports something missing"; exit 1; } || echo "  PASS check_database.sql finds nothing missing"
-echo "  PASS pickleproapp_upgrade.sql and _2.sql to _23.sql run on an up-to-date database"
+echo "  PASS pickleproapp_upgrade.sql and _2.sql to _24.sql run on an up-to-date database"
 
 # Concurrency: 20 simultaneous finalize calls (double clicks, two tabs) → one job.
 "${PSQL[@]}" <<'SQL'

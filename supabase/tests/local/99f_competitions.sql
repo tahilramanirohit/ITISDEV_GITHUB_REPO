@@ -83,7 +83,7 @@ select tests.expect_true((select count(*) filter (where session_context = 'level
 -- ── Round robin: sign-up ────────────────────────────────────────────────
 select tests.expect_error($$ select public.create_competition(tests.g('day'), 'round_robin', 'Mine', 'singles') $$, 'a member cannot set up a round robin');
 select tests.be(1);
-select tests.expect_error($$ select public.create_competition(tests.g('day'), 'ladder', 'L', 'singles') $$, 'no ladder yet');
+select tests.expect_error($$ select public.create_competition(tests.g('day'), 'knockout', 'L', 'singles') $$, 'only the kinds PicklePro knows');
 insert into tests.v (k, id) select 'rr', public.create_competition(tests.g('day'), 'round_robin', ' December round robin ', 'singles');
 insert into tests.v (k, id) select 'rr2', public.create_competition(tests.g('day'), 'round_robin', 'Doubles night', 'doubles');
 select tests.be(9);

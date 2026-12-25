@@ -14,7 +14,7 @@ describe("Game checklist", () => {
     expect(bar.getAttribute("aria-valuemax")).toBe("3");
     expect(bar.getAttribute("aria-valuetext")).toBe("1 of 3 done");
     expect(screen.getByRole("button", { name: /^Pre-game: Done/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Next: Quick check-in →" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next: Add the score →" }));
     expect(onOpen).toHaveBeenCalledWith("in");
     fireEvent.click(screen.getByRole("button", { name: /^Post-game: To do/ }));
     expect(onOpen).toHaveBeenCalledWith("post");

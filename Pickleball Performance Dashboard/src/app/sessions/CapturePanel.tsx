@@ -12,7 +12,6 @@ import { HoldRater } from "../selfAssessment/HoldRater";
 
 const READINESS = ["Drained", "Tired", "Okay", "Good", "Ready to go"];
 const SORENESS = ["None", "A little", "Some", "Sore", "Very sore"];
-const EFFORT = ["Easy", "Light", "Moderate", "Hard", "All out"];
 const toNumber = (v: string) => v === "" ? undefined : Number(v);
 
 /** One question, in the same card as the rating questions. */
@@ -67,7 +66,6 @@ export function CapturePanel({ sb, session, onSessionUpdated, step: requestedSte
   const [sleep, setSleep] = useState("");
   const [readiness, setReadiness] = useState("");
   const [focus, setFocus] = useState("");
-  const [exertion, setExertion] = useState("");
   const [soreness, setSoreness] = useState("");
   const [cooldown, setCooldown] = useState("");
   const [wentWell, setWentWell] = useState("");
@@ -88,7 +86,6 @@ export function CapturePanel({ sb, session, onSessionUpdated, step: requestedSte
     setSleep(data.checkin?.sleep_hours?.toString() ?? "");
     setReadiness(data.checkin?.readiness?.toString() ?? "");
     setFocus(data.checkin?.focus ?? "");
-    setExertion(data.recovery?.exertion?.toString() ?? "");
     setSoreness(data.recovery?.soreness?.toString() ?? "");
     setCooldown(booleanValue(data.recovery?.cooldown_done ?? null));
     setWentWell(data.reflection?.went_well ?? "");
@@ -134,7 +131,7 @@ export function CapturePanel({ sb, session, onSessionUpdated, step: requestedSte
     } else if (step === 1) {
       await save(async () => {
         await saveRecovery(sb, capture.participantId, {
-          exertion: optionalNumber(exertion), soreness: optionalNumber(soreness), cooldown_done: optionalBoolean(cooldown),
+          exertion: capture.recovery?.exertion ?? null, soreness: optionalNumber(soreness), cooldown_done: optionalBoolean(cooldown),
         });
         if (injury === undefined) return;
         const area = injuryArea || null;
@@ -209,12 +206,8 @@ export function CapturePanel({ sb, session, onSessionUpdated, step: requestedSte
       </>}
       {step === 1 && <>
         <h3 className="text-lg font-extrabold" style={{ color: INK }}>Post-game recovery</h3>
-        <p className="text-sm" style={{ color: WHITE_DIM }}>A hard or sore game makes your next practice lighter.</p>
+        <p className="text-sm" style={{ color: WHITE_DIM }}>Effort comes from the points you played. A hard day or a sore body makes your next practice lighter.</p>
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
-          <Question title="How hard was it?">
-            <HoldRater label="Effort, 1 lowest to 5 highest" min={1} max={5} value={toNumber(exertion)}
-              onChange={(n) => setExertion(String(n))} valueText={(n) => EFFORT[n - 1]} />
-          </Question>
           <Question title="How sore are you?">
             <HoldRater label="Soreness, 1 lowest to 5 highest" min={1} max={5} value={toNumber(soreness)}
               onChange={(n) => setSoreness(String(n))} valueText={(n) => SORENESS[n - 1]} />

@@ -3,8 +3,11 @@
 import type { BuddyLevel } from "../api/buddy";
 import type { GameFormat, GamePlayer, QueueGame } from "./queue";
 
-export type Entry = { player_id: string; name: string; level: BuddyLevel; status: "active" | "withdrawn" };
-export type Match = Omit<QueueGame, "status" | "court_no"> & { status: QueueGame["status"] | "scheduled"; court_no: number | null; round_no: number };
+export type Entry = { player_id: string; name: string; level: BuddyLevel; status: "active" | "withdrawn";
+  /** Club match: a = the host club, b = the invited one. */ side?: "a" | "b" | null;
+  /** Ladder: tonight's place, who partners all night, and the place on the club ladder. */ position?: number | null; team?: number | null; place?: number | null;
+};
+export type Match = Omit<QueueGame, "status" | "court_no"> & { status: QueueGame["status"] | "scheduled"; court_no: number | null; round_no: number; /** On a ladder: the rung, 1 = top. */ match_no?: number };
 export type PlannedGame = { round: number; a: string[]; b: string[] };
 export type Standing = { player_id: string; name: string; withdrawn: boolean; place: number; played: number; won: number; diff: number };
 
@@ -122,7 +125,8 @@ type SwapChoice = { player_id: string; name: string; how: "side" | "rest" | "tra
 export function swapChoices(match: Match, out: string, entries: readonly Entry[], games: readonly Match[]): SwapChoice[] {
   const round = games.filter((g) => g.round_no === match.round_no);
   const side = match.players.find((p) => p.player_id === out)?.side;
-  return entries.filter((e) => e.status === "active" && e.player_id !== out).flatMap((e): SwapChoice[] => {
+  const club = entries.find((e) => e.player_id === out)?.side;
+  return entries.filter((e) => e.status === "active" && e.player_id !== out && (!club || e.side === club)).flatMap((e): SwapChoice[] => {
     const there = round.find((g) => g.players.some((p) => p.player_id === e.player_id));
     if (!there) return [{ player_id: e.player_id, name: e.name, how: "rest" }];
     if (there.status !== "scheduled") return [];

@@ -70,7 +70,7 @@ function Event({ sb, day, userId, error, busy, act, say, onCome }: { sb: Supabas
   const me = day.people.find((p) => p.player_id === userId), admin = day.is_organizer, run = day.can_run, queue = `#/play/${day.id}/queue`;
   const full = !!day.player_limit && going.length >= day.player_limit, open = day.player_limit ? Math.max(0, day.player_limit - going.length) : 0;
   const mine = day.games.filter((g) => sideOf(g, userId)), live = mine.find((g) => g.status === "called" || g.status === "playing"), toConfirm = mine.some((g) => g.status === "reported" && g.reported_side !== sideOf(g, userId));
-  const place = day.queue.findIndex((q) => q.player_id === userId), robins = day.competitions.filter((c) => c.kind === "round_robin"), inside = robins.find((c) => c.status === "live" && c.joined);
+  const place = day.queue.findIndex((q) => q.player_id === userId), robins = day.competitions.filter((c) => c.kind !== "leveling"), inside = robins.find((c) => c.status === "live" && c.joined);
   const person = day.people.find((p) => p.player_id === who);
 
   // The ticket says where you stand. Top: your place. Below the tear: what you can do.
@@ -106,8 +106,8 @@ function Event({ sb, day, userId, error, busy, act, say, onCome }: { sb: Supabas
       {waitlist.length > 0 && <section aria-label="Waitlist"><Head note={String(waitlist.length)}>Waitlist</Head>{faces(waitlist, (_, i) => `${ordinal(i + 1)} up`)}</section>}
       {invited.length > 0 && day.status !== "closed" && <section aria-label="Invited"><Head note={String(invited.length)}>Invited</Head>{faces(invited, () => "No answer")}</section>}
       <Finished title="Your games" games={mine.filter((g) => g.status === "confirmed")} userId={userId} />
-      {day.is_member && (run && day.status !== "closed" ? <>{robins.some((c) => c.status === "live") && <section aria-label="Round robin now"><Head>Round robin now</Head><div className="space-y-3">{robins.filter((c) => c.status === "live").map((c) => <CompetitionRow key={c.id} competition={c} />)}</div></section>}<CompetitionsSection sb={sb} day={day} busy={busy} act={act} /></>
-        : robins.some((c) => c !== inside) && <section aria-label="Round robins"><Head>Round robins</Head><div className="space-y-3">{robins.filter((c) => c !== inside).map((c) => <CompetitionRow key={c.id} competition={c} />)}</div></section>)}
+      {(run && day.is_member && day.status !== "closed" ? <>{robins.some((c) => c.status === "live") && <section aria-label="Playing now"><Head>Playing now</Head><div className="space-y-3">{robins.filter((c) => c.status === "live").map((c) => <CompetitionRow key={c.id} competition={c} />)}</div></section>}<CompetitionsSection sb={sb} day={day} busy={busy} act={act} /></>
+        : robins.some((c) => c !== inside) && <section aria-label="Competitions"><Head>Competitions</Head><div className="space-y-3">{robins.filter((c) => c !== inside).map((c) => <CompetitionRow key={c.id} competition={c} />)}</div></section>)}
       <section aria-label="Queuemasters"><Head>Queuemasters</Head>{day.queuemasters.length ? <ul className="flex flex-wrap gap-x-6 gap-y-3">{day.queuemasters.map((p) => <li key={p.player_id} className="flex items-center gap-3 text-[17px] font-bold" style={{ color: INK }}><Face name={p.name} id={p.player_id} size={52} me={p.player_id === userId} />{p.player_id === userId ? "You" : p.name}</li>)}</ul> : <Quiet>None yet, so the admins run the queue.</Quiet>}
         {day.status !== "closed" && admin && (day.can_pick ? <a href={`#/play/${day.id}/edit`} className={`mt-2 inline-flex min-h-[44px] items-center text-[15px] font-bold ${pressable}`} style={{ color: ACCENT_INK }}>Change queuemasters</a> : day.picker && <p className="mt-3 text-[15px]" style={{ color: INK_2 }}>Only {firstName(day.picker)} can pick them for this event.</p>)}</section>
       {run && day.status === "open" && <EndEvent sb={sb} day={day} busy={busy} act={act} />}</Page>

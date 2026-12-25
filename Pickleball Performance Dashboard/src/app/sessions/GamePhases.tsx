@@ -7,11 +7,11 @@ export type Phase = "pre" | "in" | "post";
 
 const PHASES: { id: Phase; label: string; hint: string }[] = [
   { id: "pre", label: "Pre-game", hint: "Sleep, readiness, warm-up" },
-  { id: "in", label: "In-game", hint: "Score and quick check-in" },
+  { id: "in", label: "In-game", hint: "Who won and the score" },
   { id: "post", label: "Post-game", hint: "Recovery and reflection" },
 ];
 
-const NEXT: Record<Phase, string> = { pre: "Pre-game check-in", in: "Quick check-in", post: "Post-game recovery" };
+const NEXT: Record<Phase, string> = { pre: "Pre-game check-in", in: "Add the score", post: "Post-game recovery" };
 
 /**
  * A session's three parts in playing order, as one checklist with a progress bar

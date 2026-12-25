@@ -168,6 +168,42 @@ describe("friendly competitions", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Call to court 2" }));
     await waitFor(() => expect(rpc).toHaveBeenCalledWith("call_match", { p_pairing: "3", p_court: 2 }));
   });
+  it("starts a ladder with the suggested order and partners for the night", async () => {
+    const eight = Array.from({ length: 8 }, (_, i) => ({ player_id: `p${i}`, name: `Player ${i}`, level: "novice", status: "active", place: 8 - i }));
+    const rpc = open({ kind: "ladder", name: "Ladder", play_format: "doubles", can_run: true, entries: eight });
+    fireEvent.click(await screen.findByRole("button", { name: "Same partner all night" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move Player 7" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move Player 6" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start the ladder" }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("start_ladder", { p_competition: "r1", p_mode: "locked", p_order: ["p6", "p0", "p7", "p1", "p5", "p2", "p4", "p3"] }));
+  });
+  it("shows whoever runs the ladder the next round, winners and losers moved", async () => {
+    const order = ["b", "me", "d", "c"].map((id, i) => ({ ...people.find((p) => p.player_id === id)!, position: i + 1 }));
+    const rpc = open({ kind: "ladder", name: "Ladder", can_run: true, status: "live", round_done: 1, entries: order, games: [m("1", 1, "me", "b", { status: "confirmed", court_no: 1, score_a: 5, score_b: 11 })] });
+    fireEvent.click(await screen.findByRole("button", { name: "Start round 2" }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("start_ladder_round", { p_competition: "r1", p_round: 2, p_games: [{ round: 2, a: ["b"], b: ["me"] }, { round: 2, a: ["d"], b: ["c"] }] }));
+    expect(within(screen.getByRole("region", { name: "Tonight's order" })).getAllByRole("listitem")[0].textContent).toMatch(/Ben Go/);
+  });
+  const match = { kind: "club_match", name: "Kitchen Line vs Baseline Crew", rival_id: "c2", rival_name: "Baseline Crew", rival_answer: "waiting", entries: [], bench: [], my_sides: [] };
+  it("asks an admin of the invited club for an answer", async () => {
+    const rpc = open({ ...match, my_sides: ["b"] });
+    fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("answer_club_match", { p_competition: "r1", p_accept: true }));
+    expect(screen.queryByRole("button", { name: /Pick players/ })).toBeNull();
+  });
+  it("an admin picks only their own club, with everyone who is going picked first", async () => {
+    const rpc = open({ ...match, rival_answer: "accepted", my_sides: ["a"], bench: people.slice(0, 2).map((p) => ({ ...p, side: "a" })) });
+    fireEvent.click(await screen.findByRole("button", { name: "Pick players for Kitchen Line" }));
+    expect(screen.queryByRole("button", { name: "Pick players for Baseline Crew" })).toBeNull();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Ben Go" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save 1 player" }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("set_club_lineup", { p_competition: "r1", p_side: "a", p_players: ["me"] }));
+  });
+  it("shows which club won", async () => {
+    open({ ...match, rival_answer: "accepted", status: "finished", entries: people.map((p, i) => ({ ...p, side: i < 2 ? "a" : "b" })), games: [m("1", 1, "me", "c", { status: "confirmed", court_no: 1, score_a: 11, score_b: 5 }), m("2", 1, "b", "d", { status: "confirmed", court_no: 2, score_a: 10, score_b: 12 })] });
+    expect(await screen.findByRole("heading", { name: "Kitchen Line won" })).toBeTruthy();
+    expect(screen.getByText("Games were equal. Points: 21 to 17.")).toBeTruthy();
+  });
   it("sends a player in a live round robin there instead of the queue", async () => {
     show({ competitions: [{ id: "r1", kind: "round_robin", name: "December round robin", play_format: "singles", status: "live", players: 4, joined: true }] }, "event");
     expect((await screen.findByRole("link", { name: "See your next game" })).getAttribute("href")).toBe("#/competition/r1");

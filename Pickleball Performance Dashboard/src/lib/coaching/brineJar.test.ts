@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { START_SIZE } from "./pickleGrowth";
 import { brineFor, pickleJar, weeklyQuests, type JarSession } from "./brineJar";
 
-const s = (date: string, overall: number | null, analyzed = false, planSteps = 0): JarSession => ({ date, checkedIn: overall != null, overall, analyzed, planSteps });
+const s = (date: string, overall: number | null, analyzed = false, planSteps = 0): JarSession => ({ date, checkedIn: false, overall, analyzed, planSteps });
 
 describe("brine jar", () => {
-  it("adds 20% for a check-in, 30% for a video and 5% per plan step (up to 3)", () => {
+  it("adds 20% for a rating, 30% for a video and 5% per plan step (up to 3)", () => {
     expect(brineFor(s("2026-11-10", 3.5))).toBe(20);
     expect(brineFor(s("2026-11-10", 3.5, true))).toBe(50);
     expect(brineFor(s("2026-11-10", null, false, 9))).toBe(15);
@@ -38,7 +38,7 @@ describe("brine jar", () => {
 
   it("lists this week's quests from sessions since Monday", () => {
     const q = weeklyQuests([s("2026-11-07", 3.2, true, 3), s("2026-11-10", 3.4, false, 2)], "2026-11-12");
-    expect(q.map((x) => [x.id, x.done])).toEqual([["checkin", true], ["video", false], ["plan", false]]);
+    expect(q.map((x) => [x.id, x.done])).toEqual([["rating", true], ["video", false], ["plan", false]]);
     expect(q[2].progress).toEqual({ now: 2, of: 3 });
   });
 });

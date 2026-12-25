@@ -7,7 +7,7 @@ import { PickleProLogo } from "../shell/primitives";
 const SECTIONS: { title: string; items: string[] }[] = [
   { title: "Your data choices", items: [
     "Keeping your profile, games and ratings is required to use PicklePro. Your consent version, date and optional choices are saved with your profile.",
-    "Performance analytics is optional and starts off. Enable it in Settings for cross-game trends, win rate and progress comparisons. Logging games, checking in and your session practice plan stay available.",
+    "Performance analytics is optional and starts off. Enable it in Settings for cross-game trends, win rate and progress comparisons. Logging games, and your session practice plan stay available.",
     "Helping our research is optional and starts off. Only players who opt in may have their data used without their name in the PicklePro study. You can change both optional choices in Settings.",
   ] },
   {
@@ -16,17 +16,17 @@ const SECTIONS: { title: string; items: string[] }[] = [
       "Your account: email address. Passwords are handled by our sign-in provider (Supabase) and are never visible to the app.",
       "Your profile and setup answers: name, experience, level, goals, starting skill ratings and default settings.",
       "Your sessions: date, type, format, tournament details and the names you type for partners or opponents. Those names are not linked to anyone's account unless you add a buddy to the game.",
-      "Clubs you join: your membership or request, your level there, the events you are invited or going to, your place in the queue, round robins you sign up for, and the games and scores played at an event.",
-      "Your check-ins, goals, any skill ratings you gave yourself before, and ratings from players you asked, and the private Journal: warm-up, sleep, readiness, exertion, soreness and reflections. Journal entries are context for you, not medical scores.",
+      "Clubs you join: your membership or request, your level there, the events you are invited or going to, your place in the queue, round robins, ladders and club matches you play in, your place on the club ladder, and the games and scores played at an event.",
+      "Your goals, any check-ins and skill ratings you gave yourself before, and ratings from players you asked, and the private Journal: warm-up, sleep, readiness, exertion, soreness and reflections. Journal entries are context for you, not medical scores.",
       "Videos you upload, the analysis results (player and ball positions, player thumbnails, court lines, shot suggestions), and a record that you confirmed recording consent.",
     ],
   },
   {
     title: "Who can see it",
     items: [
-      "Your sessions are private unless you choose to ask a partner for feedback. They see the session name and date, the skill you chose, and the video only if you share it. Your check-in, goals, journal and plan stay private.",
+      "Your sessions are private unless you choose to ask a partner for feedback. They see the session name and date, the skill you chose, and the video only if you share it. Your goals, journal and plan stay private.",
       "A buddy you add to a game, partner or opponent, can see its name, date, score, players and video result once they say they played. They can rate how you played and suggest corrections to the video result. You see who sent each one, and a correction counts only after you accept it. Remove the game or the buddy to end their access.",
-      "Members of a club you join see your name, your level in that club, your place in the queue, the events you are going to, your games there and round robin standings. Guests of an event see the people at that event. Admins also see your leveling results. People who played a queue game with you can rate it, but they can't open your video, journal, goals or plan. Leaving a club ends its access; games already in your Sessions stay yours.",
+      "Members of a club you join see your name, your level in that club, your place in the queue, the events you are going to, your games there, competition standings and your place on the club ladder. Guests of an event see the people at that event. When your club plays against another club, members of both clubs see the event, its players, games and scores. Admins also see your leveling results. People who played a queue game with you can rate it, but they can't open your video, journal, goals or plan. Leaving a club ends its access; games already in your Sessions stay yours.",
       "The PicklePro project team runs the database and the computer that analyzes videos, so team members with administrator access can reach stored data to operate and fix the prototype.",
       "PicklePro is a research prototype from a DLSU capstone project (CAPIT-01). Ask the project team how data is used in the study before you take part.",
     ],

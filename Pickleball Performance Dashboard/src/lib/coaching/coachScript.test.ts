@@ -7,7 +7,7 @@ import { buildFeedback } from "./feedback";
 const allText = (script: CoachScript) => script.sections.flatMap((s) => s.lines.map((l) => l.text)).join(" ");
 
 describe("game feedback coaching script", () => {
-  const feedback = buildFeedback({ track: "competition", trouble: ["dinking", "third_shot"], errors: "many",
+  const feedback = buildFeedback({ track: "competition", goals: ["dinking", "third_shot", "consistency"],
     ratings: [{ skill: "serve", rating: 4, author_name: "Kyle" }, { skill: "dinking", rating: 2, author_name: "Kyle" }] });
 
   it("short version covers one strength and the main focus with its drill", () => {
@@ -27,7 +27,7 @@ describe("game feedback coaching script", () => {
     expect(script.sections.filter((s) => s.eyebrow?.startsWith("Focus")).map((s) => s.eyebrow)).toEqual(["Focus 1 of 3", "Focus 2 of 3", "Focus 3 of 3"]);
     expect(allText(script)).not.toContain("Tap hear full plan");
     const sources = new Set(script.sections.flatMap((s) => s.lines).flatMap((l) => l.source ? [l.source] : []));
-    expect([...sources].sort()).toEqual(["checkin", "players"]);
+    expect([...sources].sort()).toEqual(["goal", "players"]);
   });
 
   it("says units and ratings out loud", () => {

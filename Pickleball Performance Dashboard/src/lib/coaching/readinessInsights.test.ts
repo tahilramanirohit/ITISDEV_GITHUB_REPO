@@ -4,7 +4,7 @@ import { insightHeadline, isHeavyRecovery, readinessInsights, type JournalEntry 
 
 const point = (id: string, matchResult: SessionPoint["matchResult"]): SessionPoint => ({
   sessionId: id, date: "2026-10-01", title: id, kind: "match", track: "competition", checkedIn: true, overall: null, ratings: {},
-  matchResult, gamesPlayed: null, gamesWon: null, errors: null,
+  matchResult, gamesPlayed: null, gamesWon: null,
 });
 const entry = (extra: Partial<JournalEntry>): JournalEntry => ({
   sleepHours: null, readiness: null, warmupDone: null, preGame: true, soreness: null, exertion: null, ...extra,

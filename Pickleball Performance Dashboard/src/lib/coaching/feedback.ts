@@ -3,12 +3,12 @@ import type { ImprovementGoal } from "../api/types";
 import { RECOVERY_PLAN } from "./injury";
 import { COURT_TESTS } from "./baselineTests";
 import {
-  isHeavyRecovery, SELF_SKILLS, SKILL_INFO, skillInfo, skillsMentioned, type ErrorLevel, type RecoveryLevels, type SelfSkill,
+  isHeavyRecovery, SELF_SKILLS, SKILL_INFO, skillInfo, type RecoveryLevels, type SelfSkill,
 } from "./selfAssessment";
 import { yourSkill, type SkillLevels, type Track } from "./tracks";
 
 /** Where a piece of feedback comes from. The player never scores themselves after a game. */
-export type FeedbackSource = "players" | "video" | "checkin" | "goal" | "start";
+export type FeedbackSource = "players" | "video" | "score" | "goal" | "start";
 
 export type FeedbackInput = {
   track: Track;
@@ -19,10 +19,8 @@ export type FeedbackInput = {
   levels?: SkillLevels;
   /** What the video showed, most important first (videoFocus). */
   video?: readonly { skill: SelfSkill; text: string }[];
-  /** The quick check-in. */
-  trouble?: readonly SelfSkill[];
-  note?: string | null;
-  errors?: ErrorLevel | null;
+  /** Recent games lost by 2 points or fewer (closeLosses). */
+  closeLosses?: number;
   /** Skills of the player's active goals in this track. */
   goals?: readonly SelfSkill[];
   mainGoals?: readonly ImprovementGoal[];
@@ -41,7 +39,7 @@ export type FeedbackFocus = {
 };
 export type GameFeedback = {
   headline: string;
-  /** "From Kyle's ratings and your check-in." */
+  /** "From Kyle's ratings and your scores." */
   basis: string;
   working: { skill: SelfSkill; label: string; text: string }[];
   focus: FeedbackFocus[];
@@ -69,13 +67,12 @@ const who = (name?: string | null) => name?.trim() || "A player";
 
 /**
  * Feedback for one game, ready as soon as it is saved. Order: a low rating from someone who
- * played, then the video, then the check-in, then goals. With none of those it falls back to
- * the levels set when joining, and says so.
+ * played, then the video, then goals. With none of those it uses close scores and the levels set
+ * when joining, and says so. The player is never asked to judge their own game.
  */
 export function buildFeedback(input: FeedbackInput): GameFeedback {
   const info = (skill: SelfSkill) => skillInfo(skill, input.playFormat);
   const ratings = input.ratings ?? [];
-  const trouble = [...new Set([...(input.trouble ?? []), ...skillsMentioned(input.note)])];
 
   const scored = SELF_SKILLS.map((skill) => {
     const reasons: (FeedbackFocus["reasons"][number] & { score: number })[] = [];
@@ -88,12 +85,11 @@ export function buildFeedback(input: FeedbackInput): GameFeedback {
       text: `Players rate it ${level.value}/5 lately.` });
     const seen = (input.video ?? []).findIndex((v) => v.skill === skill);
     if (seen >= 0) reasons.push({ source: "video", score: 60 - seen, text: input.video![seen].text });
-    const said = trouble.indexOf(skill);
-    if (said >= 0) reasons.push({ source: "checkin", score: 40 - said, text: "You said it gave you trouble." });
-    if (skill === "consistency" && input.errors === "many") reasons.push({ source: "checkin", score: 35, text: "You made many unforced errors." });
     if (input.goals?.includes(skill)) reasons.push({ source: "goal", score: STRONG, text: `It's one of your ${input.track} goals.` });
     if (!reasons.length && level?.from === "start" && level.value < 5) reasons.push({ source: "start",
       score: 5 - level.value + (input.mainGoals?.includes(SKILL_INFO[skill].goal) ? 0.5 : 0), text: `You started at ${level.value}/5 when you joined.` });
+    // A score can't show which shot failed, so this only counts when nothing stronger does.
+    if (skill === "strategy" && (input.closeLosses ?? 0) >= 2) reasons.push({ source: "score", score: 10, text: `You lost ${input.closeLosses} close games lately. Shot choice often decides those.` });
     reasons.sort((a, b) => b.score - a.score);
     const known = lowest?.rating ?? (level ? Math.floor(level.value) : null);
     return { skill, reasons, known, solid: !!lowest && lowest.rating >= 4, score: reasons.reduce((n, r) => n + r.score, 0) };
@@ -138,11 +134,11 @@ function basis(focus: FeedbackFocus[], ratings: FeedbackInput["ratings"]): strin
   const parts = [
     used.has("players") || ratings?.length ? names.length ? `${joined(names.slice(0, 3))}'s ratings` : "ratings from other players" : null,
     used.has("video") ? "your video" : null,
-    used.has("checkin") ? "your check-in" : null,
+    used.has("score") ? "your scores" : null,
     used.has("goal") ? "your goals" : null,
     used.has("start") ? "the levels you set when you joined" : null,
   ].filter((p): p is string => !!p);
-  return parts.length ? `From ${joined(parts)}.` : "Do the check-in to get your first drill.";
+  return parts.length ? `From ${joined(parts)}.` : "Ask a player to rate this game to get your first drill.";
 }
 
 function buildPlan(focus: FeedbackFocus[], track: Track, light: boolean): GameFeedback["plan"] {

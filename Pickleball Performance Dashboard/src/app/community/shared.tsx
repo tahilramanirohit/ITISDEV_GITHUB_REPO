@@ -23,7 +23,7 @@ export const formatText = (f: GameFormat) => (f === "singles" ? "Singles" : "Dou
 /** What a game on court is part of: "December round robin, round 3", "Leveling game, doubles" or "Practice singles". */
 export function gameText(g: QueueGame, competitions: readonly Pick<DayCompetition, "id" | "kind" | "name">[] = []): string {
   const c = competitions.find((x) => x.id === g.competition_id);
-  return c?.kind === "round_robin" ? `${c.name}, round ${g.round_no}` : c ? `Leveling game, ${g.play_format}` : kindText(g);
+  return c && c.kind !== "leveling" ? `${c.name}, round ${g.round_no}` : c ? `Leveling game, ${g.play_format}` : kindText(g);
 }
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 

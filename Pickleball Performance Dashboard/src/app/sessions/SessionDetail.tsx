@@ -137,7 +137,7 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
     return () => { active = false; };
   }, [sb, sessionId, loadedVideoId]);
 
-  // Peer feedback (WP5): partners' ratings and the player's goal skills. The check-in comes with the phases below.
+  // Peer feedback (WP5): partners' ratings and the player's goal skills.
   const [peerRatings, setPeerRatings] = useState<PeerRating[]>([]);
   const [checkIn, setCheckIn] = useState<SelfAssessment | null>(null);
   const [myName, setMyName] = useState<string | null>(null);
@@ -401,13 +401,18 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
   const activeTab: DetailTab = tab ?? "plan";
   activeTabRef.current = activeTab;
   const phase: Phase | null = activeTab === "plan" ? "in" : activeTab === "journal" ? (journalStep === 0 ? "pre" : "post") : null;
+  /** Nothing to add when practising alone. */
+  const scored = !!(session.match_result || session.match_score) || sessionKind(session) === "solo";
   const openPhase = (p: Phase) => {
-    if (p === "in") setTab("plan");
+    if (p === "in") {
+      setTab("plan");
+      if (!scored) editDetails();
+    }
     else { setJournalStep(p === "pre" ? 0 : 1); setTab("journal"); }
   };
   const recovery = capture?.recovery ? { soreness: capture.recovery.soreness, exertion: capture.recovery.exertion } : null;
-  const shared: FeedbackContext = context ?? { profile: null, trackRatings: [], goals: [] };
-  const feedback = gameFeedback({ session, context: shared, ratings: peerRatings, checkIn, result: coachableResult(original?.ok ? original.result : null, corrections ?? []), recovery, injured: !!injury.open });
+  const shared: FeedbackContext = context ?? { profile: null, trackRatings: [], goals: [], recent: [] };
+  const feedback = gameFeedback({ session, context: shared, ratings: peerRatings, result: coachableResult(original?.ok ? original.result : null, corrections ?? []), recovery, injured: !!injury.open });
   // Skills to offer first when asking for a rating: this track's goals, then where the player started.
   const goalSkills = [...new Set([...shared.goals.flatMap((g) => g.status === "active" && g.track === track && g.skill ? [g.skill] : []),
     ...feedback.focus.map((f) => f.skill), ...startSkills(shared.profile?.baseline_ratings, shared.profile?.main_goals ?? [])])];
@@ -674,9 +679,14 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
     opponents: [0, 1].map((i) => players.filter((p) => p.role === "opponent")[i]?.display_name ?? ""),
   });
 
+  function editDetails() {
+    openDetails();
+    setTab("players");
+    window.setTimeout(() => document.getElementById("edit-details")?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
+  }
   const partners = players.filter((p) => p.role === "partner").map((p) => p.display_name);
   const opponents = players.filter((p) => p.role === "opponent").map((p) => p.display_name);
-  const phasesDone = { pre: !!capture?.checkin, in: !!checkIn, post: !!(capture?.recovery || capture?.reflection) };
+  const phasesDone = { pre: !!capture?.checkin, in: scored, post: !!(capture?.recovery || capture?.reflection) };
   const allDone = phasesDone.pre && phasesDone.in && phasesDone.post;
   const checklist = <GamePhases current={phase} onOpen={openPhase} done={phasesDone} />;
   const resultBlock = <div>
@@ -694,10 +704,10 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
             : <button type="button" onClick={() => setTab("plan")} className={`-ml-1 inline-flex min-h-[44px] min-w-0 items-center gap-1 px-1 text-left text-[15px] font-semibold ${pressable}`} style={{ color: ACCENT_INK }}>
               <ArrowLeft size={18} aria-hidden="true" className="shrink-0" /> <span className="truncate">{session.title}</span></button>}
           <div className="-mr-2 flex shrink-0 items-center">
-            <button type="button" aria-label="Rename session" onClick={() => { openDetails(); setTab("players"); window.setTimeout(() => document.getElementById("edit-details")?.scrollIntoView({ behavior: "smooth", block: "start" }), 100); }}
+            <button type="button" aria-label="Rename session" onClick={editDetails}
                 className={`grid h-11 w-11 place-items-center rounded-full ${pressable}`} style={{ color: ACCENT_INK }}><Pencil size={18} aria-hidden="true" /></button>
             <button type="button" title="Delete session" aria-label="Delete session" disabled={busy || state === "uploading" || state === "processing"}
-            onClick={() => { if (window.confirm("Delete this session with its check-in, ratings, video and results?")) void run(async () => { await deleteSession(sb, bundle); navigate("/sessions"); }); }}
+            onClick={() => { if (window.confirm("Delete this session with its ratings, video and results?")) void run(async () => { await deleteSession(sb, bundle); navigate("/sessions"); }); }}
             className={`grid h-11 w-11 place-items-center rounded-full ${pressable}`} style={{ color: WHITE_DIM }}>
             <Trash2 size={18} aria-hidden="true" />
           </button>
@@ -712,9 +722,8 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
 
       {activeTab === "plan" && <div className="space-y-7">
         {injury.open && <RecoveryCard sb={sb} injury={injury.open} onChanged={() => void injury.reload()} showPlan={false} />}
-        <GameFeedbackView key={session.id} sb={sb} session={session} feedback={feedback} checkIn={checkIn} capture={capture} injured={!!injury.open}
+        <GameFeedbackView key={session.id} session={session} feedback={feedback} old={checkIn} injured={!!injury.open}
           result={resultBlock} checklist={phasesLoaded && !allDone ? checklist : undefined}
-          onSaved={() => { loadPhases(); void load(); loadFeedback(); }}
           received={<PeerFeedback part="received" sb={sb} sessionTitle={session.title} sessionId={session.id} hasVideo={!!uploadedPath} selfRatings={null} peerRatings={peerRatings}
             goalSkills={goalSkills} onChanged={loadFeedback}
             onWatch={uploadedPath ? (time) => { setTab("video"); setVideoSeek({ time, id: Date.now() }); } : undefined} />} />

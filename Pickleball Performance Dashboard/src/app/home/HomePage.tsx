@@ -60,7 +60,7 @@ function GetStarted({ steps }: { steps: { title: string; detail: string; done: b
 }
 
 export default function HomePage({ sb, userId }: { sb: SupabaseClient; userId: string }) {
-  const { items, assessments, players, error } = useSessionsData(sb);
+  const { items, players, error } = useSessionsData(sb);
   const [context, setContext] = useState<FeedbackContext | null>(null);
   useEffect(() => {
     let active = true;
@@ -74,7 +74,6 @@ export default function HomePage({ sb, userId }: { sb: SupabaseClient; userId: s
 
   // The latest game's feedback, built from the same things as on its own page.
   const newest = items?.[0] ?? null;
-  const newestCheckIn = newest ? assessments.find((a) => a.session_id === newest.session.id) ?? null : null;
   const [latest, setLatest] = useState<GameFeedback | null>(null);
   useEffect(() => {
     if (!newest || !context) return setLatest(null);
@@ -86,10 +85,10 @@ export default function HomePage({ sb, userId }: { sb: SupabaseClient; userId: s
       newest.result ? Promise.all([getSessionBundle(sb, id), listCorrections(sb, id)])
         .then(([b, fixes]) => b?.result ? coachableResult(parseAnalysisResult(b.result.result), fixes ?? []) : null).catch(() => null) : null,
     ]).then(([ratings, recovery, result]) => {
-      if (active) setLatest(gameFeedback({ session: newest.session, context, ratings, checkIn: newestCheckIn, result, recovery }));
+      if (active) setLatest(gameFeedback({ session: newest.session, context, ratings, result, recovery }));
     });
     return () => { active = false; };
-  }, [sb, newest, newestCheckIn, context]);
+  }, [sb, newest, context]);
   const latestPlan = useMemo(() => {
     if (newest) return latest?.focus.length ? { href: `#/sessions/${newest.session.id}`, starting: false, feedback: latest, title: newest.session.title } : null;
     // Before any game, plan from the levels set when joining.

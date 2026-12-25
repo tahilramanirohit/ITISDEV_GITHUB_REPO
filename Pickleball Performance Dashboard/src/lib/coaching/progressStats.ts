@@ -1,20 +1,20 @@
 import { sessionKind, type MatchResult, type SessionKind, type SessionRow } from "../api/types";
 import type { SelfAssessment } from "../api/selfAssessment";
-import { MIN_RATED_SKILLS, SELF_SKILLS, type ErrorLevel, type SelfRatings } from "./selfAssessment";
+import { MIN_RATED_SKILLS, SELF_SKILLS, type SelfRatings } from "./selfAssessment";
 import { parseGameScore } from "./scoreParse";
 import { sessionTrack, type Track } from "./tracks";
 
 /** How many recent games the results card looks at. */
 export const RESULTS_WINDOW = 8;
 
-/** One logged session, with its self-assessment when there is one. */
+/** One logged session, with what the player said about it before December 2026, if anything. */
 export type SessionPoint = {
   sessionId: string;
   date: string;
   title: string;
   kind: SessionKind;
   track: Track;
-  /** The quick check-in (or an older self-rating) is saved. */
+  /** Has a check-in or self-rating from before December 2026. */
   checkedIn: boolean;
   /** History only: average of the player's own ratings from before December 2026, or null with fewer than MIN_RATED_SKILLS ratings. */
   overall: number | null;
@@ -22,7 +22,6 @@ export type SessionPoint = {
   matchResult: MatchResult | null;
   gamesPlayed: number | null;
   gamesWon: number | null;
-  errors: ErrorLevel | null;
 };
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -46,7 +45,6 @@ export function buildPoints(sessions: SessionRow[], assessments: SelfAssessment[
         sessionId: s.id, date: s.session_date, title: s.title, kind: sessionKind(s), track: sessionTrack(s), checkedIn: !!a,
         overall: averageRating(a?.ratings), ratings: a?.ratings ?? {},
         matchResult: s.match_result ?? null, gamesPlayed: a?.games_played ?? score?.games_played ?? null, gamesWon: a?.games_played != null ? a.games_won : score?.games_won ?? null,
-        errors: a?.unforced_errors ?? null,
       };
     });
 }
@@ -56,8 +54,6 @@ export type GameResults = {
   record: { won: number; lost: number; rate: number } | null;
   /** Games won out of played, recent window vs the window before; null with fewer than 2 sessions counted. */
   gamesWon: { won: number; played: number; before: { won: number; played: number } | null } | null;
-  /** Unforced errors, oldest to newest, for the recent window; null with fewer than 2. */
-  errors: { levels: ErrorLevel[]; latest: ErrorLevel; first: ErrorLevel } | null;
 };
 
 /** Results from the most recent games. Expects points oldest first; solo practice is ignored. */
@@ -74,8 +70,5 @@ export function gameResults(points: SessionPoint[], window = RESULTS_WINDOW): Ga
   const earlier = counted.slice(-window * 2, -window);
   const gamesWon = recent.length >= 2 ? { ...sum(recent), before: earlier.length >= 2 ? sum(earlier) : null } : null;
 
-  const levels = games.flatMap((p) => (p.errors ? [p.errors] : [])).slice(-window);
-  const errors = levels.length >= 2 ? { levels, latest: levels[levels.length - 1], first: levels[0] } : null;
-
-  return { record, gamesWon, errors };
+  return { record, gamesWon };
 }

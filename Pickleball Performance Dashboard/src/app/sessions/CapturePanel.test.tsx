@@ -69,12 +69,11 @@ describe("CapturePanel", () => {
     await waitFor(() => expect(saveCheckin).toHaveBeenCalledWith(sb, "participant-1", {
       warmup_done: true, sleep_hours: 7.5, readiness: 5, focus: null,
     }));
-    const effort = await screen.findByRole("slider", { name: /^Effort/ });
-    fireEvent.keyDown(effort, { key: "End" });
-    fireEvent.keyDown(screen.getByRole("slider", { name: /^Soreness/ }), { key: "Home" });
+    fireEvent.keyDown(await screen.findByRole("slider", { name: /^Soreness/ }), { key: "Home" });
+    expect(screen.queryByRole("slider", { name: /^Effort/ })).toBeNull();
     fireEvent.click(within(screen.getByRole("group", { name: "Cooled down" })).getByRole("button", { name: "No" }));
     fireEvent.click(screen.getByRole("button", { name: /save.*continue/i }));
-    await waitFor(() => expect(saveRecovery).toHaveBeenCalledWith(sb, "participant-1", { exertion: 5, soreness: 1, cooldown_done: false }));
+    await waitFor(() => expect(saveRecovery).toHaveBeenCalledWith(sb, "participant-1", { exertion: null, soreness: 1, cooldown_done: false }));
   });
 
   it("starts at the first step when the player opens another session", async () => {

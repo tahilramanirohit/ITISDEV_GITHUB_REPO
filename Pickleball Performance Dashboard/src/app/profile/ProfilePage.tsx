@@ -16,7 +16,7 @@ export default function ProfilePage({ sb, userId, account, signOut }: {
   sb: SupabaseClient; userId: string; account?: string;
   signOut?: { label: string; onClick: () => void; warning?: string };
 }) {
-  const { items, assessments } = useSessionsData(sb);
+  const { items } = useSessionsData(sb);
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -32,7 +32,6 @@ export default function ProfilePage({ sb, userId, account, signOut }: {
 
   const name = profile?.display_name || "Player";
   const sessions = items ?? [];
-  const rated = sessions.filter((i) => assessments.some((x) => x.session_id === i.session.id)).length;
   const streak = weekStreak(sessions.map((i) => i.session.session_date));
   const facts = [
     profile?.home_court && { icon: MapPin, text: profile.home_court },
@@ -46,7 +45,7 @@ export default function ProfilePage({ sb, userId, account, signOut }: {
   const links = [
     ["#/profile/edit", Pencil, "Edit profile"],
     ["#/settings", Settings, "Settings"],
-    ["#/welcome", Star, "My game and starting skills"],
+    ["#/welcome", Star, "My game"],
     ["#/privacy", ShieldCheck, "Your data and privacy"],
   ] as const;
 
@@ -78,7 +77,7 @@ export default function ProfilePage({ sb, userId, account, signOut }: {
       <div className="rounded-[22px] p-4" style={{ background: ACTION, color: ON_ACTION }}>
         <p className="text-sm font-bold">Sessions</p>
         <p className="mt-1 text-[44px] leading-none" style={numStyle}>{sessions.length}</p>
-        <p className="mt-1 text-sm">{rated} rated</p>
+        <p className="mt-1 text-sm">logged</p>
       </div>
       <div className="rounded-[22px] p-4" style={{ background: CHECK_FILL, color: ON_CHECK }}>
         <p className="flex items-center gap-1.5 text-sm font-bold"><Flame size={16} aria-hidden="true" />Week streak</p>

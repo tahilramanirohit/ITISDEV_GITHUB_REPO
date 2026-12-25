@@ -75,6 +75,17 @@ export async function completeOnboarding(sb: SupabaseClient, userId: string, inp
   if (error) throw error;
 }
 
+/** Starting skills are rated once, when joining. After that ratings come from other players (update 24 also refuses changes). */
+export function startingSkillsLocked(profile: PlayerProfile | null): boolean {
+  return !!profile?.onboarding_completed_at && Object.keys(profile.baseline_ratings ?? {}).length > 0;
+}
+
+/** The onboarding answers a player may still change later: everything except their starting skills. */
+export async function saveAnswers(sb: SupabaseClient, userId: string, { baseline_ratings: _locked, ...input }: OnboardingInput): Promise<void> {
+  const { error } = await sb.from("profiles").upsert({ id: userId, ...input }, { onConflict: "id" });
+  if (error) throw error;
+}
+
 export function needsOnboarding(profile: PlayerProfile | null): boolean {
   return !profile?.onboarding_completed_at;
 }

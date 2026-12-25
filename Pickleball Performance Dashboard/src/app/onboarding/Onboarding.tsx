@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ArrowLeft, Check } from "lucide-react";
 import {
-  completeOnboarding, PLAY_FREQUENCIES, PLAY_REASONS,
+  completeOnboarding, saveAnswers, startingSkillsLocked, PLAY_FREQUENCIES, PLAY_REASONS,
   type OnboardingInput, type PlayFrequency, type PlayReason, type PlayerProfile,
 } from "../../lib/api/profile";
 import { friendlyDbError } from "../../lib/api/selfAssessment";
@@ -48,6 +48,8 @@ function Question({ label, children, list = false }: { label: string; children: 
 export function Onboarding({ sb, userId, initial, onDone, onCancel }: {
   sb: SupabaseClient; userId: string; initial: PlayerProfile | null; onDone: () => void; onCancel?: () => void;
 }) {
+  const locked = startingSkillsLocked(initial);
+  const lastStep = locked ? SKILLS_STEP - 1 : SKILLS_STEP;
   const [step, setStep] = useState(0);
   const [form, setForm] = useState<OnboardingInput>({
     display_name: initial?.display_name === "Player" && !initial?.onboarding_completed_at ? "" : initial?.display_name ?? "",
@@ -75,11 +77,12 @@ export function Onboarding({ sb, userId, initial, onDone, onCancel }: {
   }
 
   async function finish() {
-    if (ratedCount < MIN_RATED_SKILLS) return setError(`Rate at least ${MIN_RATED_SKILLS} skills so Pickle knows where to start. You have rated ${ratedCount}.`);
+    if (!form.main_goals.length) return setError("Pick at least one thing to work on.");
+    if (!locked && ratedCount < MIN_RATED_SKILLS) return setError(`Rate at least ${MIN_RATED_SKILLS} skills so Pickle knows where to start. You have rated ${ratedCount}.`);
     setBusy(true);
     setError("");
     try {
-      await completeOnboarding(sb, userId, { ...form, display_name: form.display_name.trim() });
+      await (locked ? saveAnswers : completeOnboarding)(sb, userId, { ...form, display_name: form.display_name.trim() });
       setBusy(false);
       onDone();
     } catch (e) {
@@ -89,7 +92,7 @@ export function Onboarding({ sb, userId, initial, onDone, onCancel }: {
   }
 
   const ratedCount = Object.keys(form.baseline_ratings).length;
-  const last = step === SKILLS_STEP;
+  const last = step === lastStep;
   const enough = ratedCount >= MIN_RATED_SKILLS;
   const focus = enough ? startSkills(form.baseline_ratings, form.main_goals) : [];
 
@@ -98,9 +101,9 @@ export function Onboarding({ sb, userId, initial, onDone, onCancel }: {
       <div>
         <div className="flex min-h-[44px] items-center justify-between text-sm font-bold">
           <button type="button" className="inline-flex min-h-[44px] items-center gap-1" style={{ color: ACCENT_INK }} onClick={() => { if (step > 0) { setError(""); setStep(step - 1); } else if (onCancel) onCancel(); else void sb.auth.signOut(); }}><ArrowLeft size={16} />{step === 0 ? "Cancel" : "Back"}</button>
-          <span style={{ color: INK_2 }}>{`Step ${step + 1} of ${SKILLS_STEP + 1}`}</span>
+          <span style={{ color: INK_2 }}>{`Step ${step + 1} of ${lastStep + 1}`}</span>
         </div>
-        {<div className="mt-3 grid grid-cols-5 gap-1" aria-hidden="true">{STEPS.slice(0, SKILLS_STEP + 1).map((s, i) => <span key={s} className="h-1.5 rounded-full" style={{ background: i <= step ? ACTION : SURFACE_2 }} />)}</div>}
+        {<div className="mt-3 grid gap-1" style={{ gridTemplateColumns: `repeat(${lastStep + 1}, 1fr)` }} aria-hidden="true">{STEPS.slice(0, lastStep + 1).map((s, i) => <span key={s} className="h-1.5 rounded-full" style={{ background: i <= step ? ACTION : SURFACE_2 }} />)}</div>}
         {<><p className="mt-5 text-sm font-extrabold uppercase tracking-wide" style={{ color: ACCENT_INK }}>Let's get to know your game</p><h1 className="mt-1 text-2xl font-extrabold" style={{ color: INK }}>{STEPS[step]}</h1></>}
       </div>
 
@@ -171,7 +174,7 @@ export function Onboarding({ sb, userId, initial, onDone, onCancel }: {
         <div>
           <h2 className="text-2xl font-extrabold leading-tight" style={{ color: INK, fontFamily: DISPLAY_FONT }}>Where is your game today?</h2>
           <p className="mt-1.5 text-sm leading-relaxed" style={{ color: WHITE_DIM }}>
-            This is your <strong style={{ color: INK }}>baseline</strong>. Pickle starts from your lowest skills. Skip any you're unsure about.
+            This is your <strong style={{ color: INK }}>baseline</strong>. Pickle starts from your lowest skills. Skip any you're unsure about. You can't change it later, so take your time.
           </p>
         </div>
         <div role="status" aria-live="polite" className="flex items-center gap-2.5 rounded-[14px] px-3 py-2.5" style={{ background: SURFACE_2 }}>
@@ -199,9 +202,11 @@ export function Onboarding({ sb, userId, initial, onDone, onCancel }: {
         </section>}
       </div>}
 
+      {locked && last && <p className="text-[15px]" style={{ color: INK_2 }}>Your starting skills are locked. New ratings come from the people you play with. You can still change your level.</p>}
+
       {error && <Notice tone="error">{error}</Notice>}
       {last
-        ? <PrimaryButton type="button" className="w-full" disabled={busy} onClick={() => void finish()}>{busy ? "Saving…" : "Save and start"}</PrimaryButton>
+        ? <PrimaryButton type="button" className="w-full" disabled={busy} onClick={() => void finish()}>{busy ? "Saving…" : locked ? "Save" : "Save and start"}</PrimaryButton>
         : <PrimaryButton type="button" className="mt-auto w-full" onClick={next}>Continue</PrimaryButton>}
     </div>
   );

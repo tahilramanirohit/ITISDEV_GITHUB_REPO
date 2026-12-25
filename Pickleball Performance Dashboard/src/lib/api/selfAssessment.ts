@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseRatings, SELF_SKILLS, type ErrorLevel, type SelfRatings, type SelfSkill } from "../coaching/selfAssessment";
 
+/** What players said about their own games before December 2026. Read-only history: nothing new is saved here. */
 export type SelfAssessment = {
   session_id: string;
   /** Skill ratings from before December 2026, kept as read-only history. */
@@ -14,12 +15,9 @@ export type SelfAssessment = {
   updated_at: string;
 };
 
-/** The quick check-in after a game: what happened, never a score of yourself. */
-export type CheckInInput = Pick<SelfAssessment, "games_played" | "games_won" | "unforced_errors" | "biggest_struggle" | "trouble_skills">;
-
 const OLD_COLUMNS = "session_id,ratings,games_played,games_won,unforced_errors,biggest_struggle,updated_at";
 const COLUMNS = `${OLD_COLUMNS},trouble_skills`;
-/** Before update 18 there is no trouble_skills column: everything else still loads and saves. */
+/** Before update 18 there is no trouble_skills column: everything else still loads. */
 const noTrouble = (error: { message: string } | null) => !!error && /trouble_skills/.test(error.message);
 
 function toAssessment(row: Record<string, unknown>): SelfAssessment {
@@ -33,21 +31,6 @@ export async function getSelfAssessment(sb: SupabaseClient, sessionId: string): 
   if (noTrouble(error)) ({ data, error } = await read(OLD_COLUMNS));
   if (error) throw new Error(error.message);
   return data ? toAssessment(data as unknown as Record<string, unknown>) : null;
-}
-
-/**
- * Saves the check-in. Skill ratings from before December 2026 stay untouched as history.
- * `troubleSaved` is false when the database can't store trouble spots yet.
- */
-export async function saveCheckIn(sb: SupabaseClient, sessionId: string, input: CheckInInput): Promise<{ row: SelfAssessment; troubleSaved: boolean }> {
-  const write = (values: object, columns: string) => sb.from("self_assessments")
-    .upsert({ session_id: sessionId, ...values }, { onConflict: "session_id" }).select(columns).single();
-  const { trouble_skills, ...rest } = input;
-  let { data, error } = await write(input, COLUMNS);
-  const missing = noTrouble(error);
-  if (missing) ({ data, error } = await write(rest, OLD_COLUMNS));
-  if (error) throw new Error(error.message);
-  return { row: toAssessment(data as unknown as Record<string, unknown>), troubleSaved: !missing || !trouble_skills.length };
 }
 
 /** All of the player's check-ins (with any older skill ratings). */

@@ -45,7 +45,7 @@ describe("Peer feedback (owner)", () => {
     fireEvent.click(within(skills).getByRole("button", { name: "Dinking" })); // tap again to remove
     expect(within(skills).getByRole("button", { name: "Dinking" }).getAttribute("aria-pressed")).toBe("false");
     expect((within(skills).getByRole("button", { name: "Volleys & hands" }) as HTMLButtonElement).disabled).toBe(false);
-    expect(within(sheet).getByText("Your check-in, journal and plan stay private.")).toBeTruthy();
+    expect(within(sheet).getByText("Your journal and plan stay private.")).toBeTruthy();
     expect(within(sheet).getByRole("switch", { name: "Share the video" }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(within(sheet).getByRole("button", { name: "Send to Kyle" }));
     await waitFor(() => expect(rpc).toHaveBeenCalledWith("share_session",

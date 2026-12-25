@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { ChevronRight, MapPin, Pencil, Plus } from "lucide-react";
 import {
   decideLevel, formatClubCode, getClub, handOverClub, leaveCommunity, listClubDays, listClubLevels, listClubMembers, listClubRequests, listEvents, renewCommunityCode, setClubMember,
-  type Club, type ClubDay, type ClubMember, type ClubRequest, type EventCard, type LevelProgress,
+  listClubLadder, listClubMatches, type Club, type ClubDay, type ClubMatch, type LadderPlace, type ClubMember, type ClubRequest, type EventCard, type LevelProgress,
 } from "../../lib/api/community";
 import { BUDDY_LEVELS, LEVEL_LABELS } from "../../lib/api/buddy";
 import { firstName } from "../../lib/community/queue";
@@ -13,13 +13,15 @@ import { Chip, Notice, PreferenceSwitch, PrimaryButton, fieldStyle, labelClass, 
 import { FlatRow, flatLine, flatRow } from "../shell/flat";
 import { BottomSheet } from "../shell/BottomSheet";
 import { CompetitionRow } from "./CompetitionsSection";
+import { ClubLadder } from "./LadderParts";
+import { MatchInvite, MatchRow } from "./ClubMatchParts";
 import { JoinButton } from "./JoinButton";
 import { Face, Faces, LevelSteps, Panel, Wins } from "./courtUi";
 import { Cover, GlassLink, Gone, Head, Loading, Outline, Page, Person, Photos, Poster, Privacy, field, people } from "./clubUi";
 import { Big, onYellow } from "./scene";
 import { Quiet, SmallButton, TextButton, count, dayLabel, useDo, useLive, type Do } from "./shared";
 
-type Data = { club: Club; events: EventCard[]; members: ClubMember[]; levels: LevelProgress[]; requests: ClubRequest[]; days: ClubDay[] };
+type Data = { club: Club; events: EventCard[]; members: ClubMember[]; levels: LevelProgress[]; ladder: LadderPlace[]; matches: ClubMatch[]; requests: ClubRequest[]; days: ClubDay[] };
 const RANK = { creator: 0, admin: 1, member: 2 } as const;
 const ROLE = { creator: "Creator", admin: "Admin", member: "" } as const;
 
@@ -30,9 +32,9 @@ export default function ClubPage({ sb, userId }: { sb: SupabaseClient; userId: s
   const get = useCallback(async (): Promise<Data> => {
     const club = await getClub(sb, clubId);
     const inside = !!club.mine && club.mine !== "requested", admin = club.mine === "creator" || club.mine === "admin";
-    const [events, members, levels, days, requests] = await Promise.all([inside || club.is_open ? listEvents(sb, clubId) : [], inside ? listClubMembers(sb, clubId) : [],
-      inside ? listClubLevels(sb, clubId) : [], inside ? listClubDays(sb, clubId) : [], admin && club.requests ? listClubRequests(sb, clubId) : []]);
-    return { club, events, members, levels, days, requests };
+    const [events, members, levels, days, requests, ladder, matches] = await Promise.all([inside || club.is_open ? listEvents(sb, clubId) : [], inside ? listClubMembers(sb, clubId) : [],
+      inside ? listClubLevels(sb, clubId) : [], inside ? listClubDays(sb, clubId) : [], admin && club.requests ? listClubRequests(sb, clubId) : [], inside ? listClubLadder(sb, clubId) : [], inside ? listClubMatches(sb, clubId) : []]);
+    return { club, events, members, levels, days, requests, ladder, matches };
   }, [sb, clubId]);
   const { data, error, load } = useLive(get);
   const { busy, act, toast } = useDo(load);
@@ -40,7 +42,7 @@ export default function ClubPage({ sb, userId }: { sb: SupabaseClient; userId: s
   const [note, setNote] = useState("");
 
   if (!data) return error ? <Gone text={error} /> : <Loading />;
-  const { club, events, levels, days, requests } = data;
+  const { club, events, levels, days, requests, ladder } = data, invites = data.matches.filter((m) => m.rival_answer === "waiting" && m.side === "b"), matches = data.matches.filter((m) => !invites.includes(m));
   const role = club.mine === "requested" ? null : club.mine, admin = role === "creator" || role === "admin";
   const roleOf = (m: ClubMember) => m.player_id === club.creator_id ? "creator" as const : m.role === "organizer" ? "admin" as const : "member" as const;
   const active = data.members.filter((m) => m.status === "active").sort((a, b) => RANK[roleOf(a)] - RANK[roleOf(b)]);
@@ -48,7 +50,7 @@ export default function ClubPage({ sb, userId }: { sb: SupabaseClient; userId: s
   const member = active.find((m) => m.player_id === who);
   const mine = levels.find((l) => l.player_id === userId);
   const toDecide = admin ? levels.filter((l) => l.suggested_level) : [];
-  const robins = days.flatMap((d) => (d.competitions ?? []).filter((c) => c.kind === "round_robin").map((c) => ({ ...c, starts_at: d.starts_at })));
+  const robins = days.flatMap((d) => (d.competitions ?? []).filter((c) => c.kind === "round_robin" || c.kind === "ladder").map((c) => ({ ...c, starts_at: d.starts_at })));
   const past = days.filter((d) => d.status === "closed");
   const asFaces = active.map((m) => ({ player_id: m.player_id, name: m.display_name }));
 
@@ -63,6 +65,7 @@ export default function ClubPage({ sb, userId }: { sb: SupabaseClient; userId: s
           {!club.is_open && <label className="block"><span className={labelClass} style={labelStyle}>Note to the admins (optional)</span><input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} className={field} style={fieldStyle} /></label>}</>}
         <JoinButton sb={sb} c={club} act={act} busy={busy} wide note={note.trim()} /></section>}
       {admin && club.requests > 0 && <a href={`#/clubs/${club.id}/requests`} className={`flex min-h-[84px] items-center gap-4 rounded-[24px] p-4 ${pressable}`} style={onYellow}><Faces people={requests.map((r) => ({ player_id: r.player_id, name: r.display_name }))} size={48} max={3} ring="#febc17" /><span className="min-w-0 flex-1"><Big size={27} as="b">{count(club.requests, "person wants", "people want")} in</Big><span className="mt-1 block text-[15px] font-semibold">Accept or decline</span></span><ChevronRight size={24} strokeWidth={2.6} aria-hidden="true" /></a>}
+      {invites.map((m) => <MatchInvite key={m.id} m={m} />)}
       {toDecide.length > 0 && <Levels sb={sb} club={club.id} list={toDecide} busy={busy} act={act} />}
       {club.about && <p className="whitespace-pre-line break-words text-[17px] leading-relaxed" style={{ color: INK }}>{club.about}</p>}
       {(role || club.is_open) && <section aria-label="Events"><Head>What's on</Head>{events.length ? <ul className="space-y-3">{events.map((e) => <li key={e.id}><Poster e={e} club={false} /></li>)}</ul> : <Quiet>{admin ? "Nothing planned yet. Add the first event." : "Nothing planned yet. Admins add the events."}</Quiet>}
@@ -77,7 +80,9 @@ export default function ClubPage({ sb, userId }: { sb: SupabaseClient; userId: s
         {mine ? <div className="space-y-2 border-t pt-4" style={flatLine}><div className="flex items-center justify-between gap-3"><b className="text-base" style={{ color: INK }}>Leveling games</b><Wins games={mine.games} won={mine.won} /></div>
           <Quiet>{mine.suggested_level ? "An admin decides if your level changes." : `${count(5 - mine.games, "more game")} until your level review.`}</Quiet></div> : <Quiet>Club admins set it. It's used to suggest even games.</Quiet>}
       </Panel></section>}
-      {robins.length > 0 && <section aria-label="Round robins"><Head>Round robins</Head><div className="space-y-3">{robins.map((c) => <CompetitionRow key={c.id} competition={c} when={dayLabel(c.starts_at)} />)}</div></section>}
+      <ClubLadder rows={ladder} userId={userId} />
+      {matches.length > 0 && <section aria-label="Club matches"><Head>Club matches</Head><div className="space-y-3">{matches.map((m) => <MatchRow key={m.id} m={m} />)}</div></section>}
+      {robins.length > 0 && <section aria-label="Competitions"><Head>Competitions</Head><div className="space-y-3">{robins.map((c) => <CompetitionRow key={c.id} competition={c} when={dayLabel(c.starts_at)} />)}</div></section>}
       {past.length > 0 && <section aria-label="Finished events"><Head>Last 14 days</Head>{past.map((d) => <FlatRow key={d.id} title={dayLabel(d.starts_at)} detail={d.my_games ? `You played ${count(d.my_games, "game")}` : "Finished"} href={`#/play/${d.id}`} />)}</section>}
       {admin && club.join_code && <Panel label="Club code"><h2 className="text-lg font-extrabold" style={{ color: INK }}>Club code</h2>
         <Big size={44} className="my-2 tracking-[0.04em]!" style={{ color: INK }}>{formatClubCode(club.join_code)}</Big>

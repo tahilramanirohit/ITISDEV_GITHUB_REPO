@@ -45,9 +45,10 @@ const STATE_TONE: Record<AnalysisUiState, string> = {
 };
 
 /** A session's status. `done` means nothing is waiting on the player, so the list stays quiet. */
-export function sessionStatus(item: SessionListItem, assessment: SelfAssessment | undefined): { text: string; color: string; done: boolean } {
+export function sessionStatus(item: SessionListItem): { text: string; color: string; done: boolean } {
   if (reviewMode(item.session) === "self" && !item.video) {
-    return assessment ? { text: "Checked in", color: SUCCESS, done: true } : { text: "Check in", color: ORANGE, done: false };
+    const scored = !!(item.session.match_result || item.session.match_score) || sessionKind(item.session) === "solo";
+    return scored ? { text: "Logged", color: SUCCESS, done: true } : { text: "Add the score", color: ORANGE, done: false };
   }
   const state = deriveAnalysisState({ video: item.video, job: item.job, result: item.result });
   // A limited result is finished too: no "Limited result" badge on the row (team request, 22 Nov).
@@ -84,11 +85,11 @@ function firstGame(score?: string | null): [number, number] | null {
  * One session as a Design B list row: a W/L badge, the title, when and who, rating dots
  * with status pills, and the score. Sits inside a `SessionList` panel.
  */
-export function SessionCard({ item, assessment, players = [], you = "You" }: {
-  item: SessionListItem; assessment?: SelfAssessment; players?: OtherPlayer[]; you?: string;
+export function SessionCard({ item, players = [], you = "You" }: {
+  item: SessionListItem; players?: OtherPlayer[]; you?: string;
 }) {
   const { session } = item;
-  const status = sessionStatus(item, assessment);
+  const status = sessionStatus(item);
   const kind = sessionKind(session);
   const video = reviewMode(session) === "video" || !!item.video;
   const KindIcon = kind === "tournament" ? Trophy : kind === "solo" ? User : video ? Camera : ClipboardCheck;

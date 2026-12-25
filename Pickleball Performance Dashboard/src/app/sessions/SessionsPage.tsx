@@ -17,7 +17,7 @@ import { GameShareRequests } from "./GameShareRequests";
 type Filter = "all" | "self" | "video" | "tournament" | "solo";
 
 export default function SessionsPage({ sb, userId }: { sb: SupabaseClient; userId?: string }) {
-  const { items, assessments, players, error } = useSessionsData(sb);
+  const { items, players, error } = useSessionsData(sb);
   const [filter, setFilter] = useState<Filter>("all");
   const [you, setYou] = useState("You");
   useEffect(() => {
@@ -35,7 +35,6 @@ export default function SessionsPage({ sb, userId }: { sb: SupabaseClient; userI
   const requests = shares.filter((s) => s.status === "pending");
   const sharedShown = shares.filter((s) => s.status === "accepted" && (filter === "all"
     || (filter === "video" && s.has_video) || (filter === "tournament" && s.session_context === "tournament")));
-  const byId = new Map(assessments.map((a) => [a.session_id, a]));
   const shown = (items ?? []).filter(({ session, video }) => {
     if (filter === "all") return true;
     if (filter === "tournament" || filter === "solo") return sessionKind(session) === filter;
@@ -63,7 +62,7 @@ export default function SessionsPage({ sb, userId }: { sb: SupabaseClient; userI
       <div className="space-y-5">
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-wrap lg:px-0" role="group" aria-label="Filter sessions">
         <Chip selected={filter === "all"} onClick={() => setFilter("all")}>All</Chip>
-        <Chip selected={filter === "self"} onClick={() => setFilter("self")}>Self-assessed</Chip>
+        <Chip selected={filter === "self"} onClick={() => setFilter("self")}>No video</Chip>
         <Chip selected={filter === "video"} onClick={() => setFilter("video")}>Video analysis</Chip>
         <Chip selected={filter === "tournament"} onClick={() => setFilter("tournament")}>Tournaments</Chip>
         <Chip selected={filter === "solo"} onClick={() => setFilter("solo")}>Solo practice</Chip>
@@ -86,7 +85,7 @@ export default function SessionsPage({ sb, userId }: { sb: SupabaseClient; userI
             <SessionList label={week.label}>
               {week.items.map((entry) => "share" in entry
                 ? <li key={`shared-${entry.share.id}`}><SharedGameRow share={entry.share} /></li>
-                : <li key={entry.session.id}><SessionCard item={entry} assessment={byId.get(entry.session.id)} players={players.get(entry.session.id)} you={you} /></li>)}
+                : <li key={entry.session.id}><SessionCard item={entry} players={players.get(entry.session.id)} you={you} /></li>)}
             </SessionList>
           </section>
         ))
@@ -102,7 +101,7 @@ export default function SessionsPage({ sb, userId }: { sb: SupabaseClient; userI
             <SessionList label={title || "Your sessions"}>
               {mergeByDate(list, title ? [] : sharedShown).map((entry) => "share" in entry
                 ? <li key={`shared-${entry.share.id}`}><SharedGameRow share={entry.share} /></li>
-                : <li key={entry.session.id}><SessionCard item={entry} assessment={byId.get(entry.session.id)} players={players.get(entry.session.id)} you={you} /></li>)}
+                : <li key={entry.session.id}><SessionCard item={entry} players={players.get(entry.session.id)} you={you} /></li>)}
             </SessionList>
           </section>
         ))}

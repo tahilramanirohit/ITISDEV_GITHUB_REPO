@@ -15,7 +15,7 @@ const SHRINK = "#ff8a65";
 
 function message(jar: PickleJar, kindWord: string): string {
   const last = jar.last;
-  if (!last) return `Check in after your next ${kindWord} to start filling the jar.`;
+  if (!last) return `Ask a player to rate your next ${kindWord} to start filling the jar.`;
   if (!jar.nextName && last.step !== "shrank") return `${jar.name}! Pickle is as big as it gets. Keep playing to stay on top.`;
   if (last.step === "jar") return `The jar filled up! Pickle grew into a ${jar.name}.`;
   if (last.step === "grew") return `Pickle grew! Players rated you higher, ${last.from.toFixed(1)} → ${last.to.toFixed(1)}.`;
@@ -23,11 +23,11 @@ function message(jar: PickleJar, kindWord: string): string {
   return `Same size. Beat ${last.to.toFixed(1)} next ${kindWord}, or fill the jar.`;
 }
 
-const QUEST_ICON = { checkin: Star, video: Video, plan: ListChecks } as const;
+const QUEST_ICON = { rating: Star, video: Video, plan: ListChecks } as const;
 
-function questText(q: Quest, kind: string, planHref: string | null): { title: string; detail: string; href: string | null } {
+function questText(q: Quest, kind: string, planHref: string | null, rateHref: string): { title: string; detail: string; href: string | null } {
   const kindWord = kind === "practice" ? "practice session" : kind;
-  if (q.id === "checkin") return { title: `Check in after a ${kindWord}`, detail: q.done ? "Done this week" : "A few taps", href: q.done ? null : "#/new" };
+  if (q.id === "rating") return { title: `Get a ${kindWord} rated`, detail: q.done ? "Done this week" : "Ask someone you played with", href: q.done ? null : rateHref };
   if (q.id === "video") return { title: `Film a ${kindWord}`, detail: q.done ? "Done this week" : "Analyzed videos add the most", href: q.done ? null : "#/new?mode=video" };
   const p = q.progress ?? { now: 0, of: 3 };
   return { title: `Tick ${p.of} plan steps`, detail: q.done ? "Done this week" : `${p.now} of ${p.of} from your plan`, href: q.done ? null : planHref };
@@ -35,13 +35,15 @@ function questText(q: Quest, kind: string, planHref: string | null): { title: st
 
 /**
  * Progress, gamified: Pickle lives in a brine jar. A better rating from other players grows Pickle a size, and
- * this week's quests (check-in, filming, plan steps) fill the jar; a full jar grows Pickle too.
+ * this week's quests (a rating, filming, plan steps) fill the jar; a full jar grows Pickle too.
  * Pickle and the brine animate from where they were on arrival.
  */
-export function PickleGrowthCard({ jar, quests, kindWord, planHref }: {
+export function PickleGrowthCard({ jar, quests, kindWord, planHref, rateHref }: {
   jar: PickleJar; quests: Quest[]; kindWord: string;
   /** Where "tick plan steps" goes: the latest rated session's plan. */
   planHref: string | null;
+  /** Where to ask someone to rate the latest game. */
+  rateHref: string;
 }) {
   const [shown, setShown] = useState({ scale: jar.previousScale, brine: jar.previousBrine });
   useEffect(() => {
@@ -102,7 +104,7 @@ export function PickleGrowthCard({ jar, quests, kindWord, planHref }: {
       </div>
       <ul className="relative mt-1.5 space-y-1.5">
         {quests.map((q) => {
-          const t = questText(q, kindWord, planHref);
+          const t = questText(q, kindWord, planHref, rateHref);
           const Icon = q.done ? Check : QUEST_ICON[q.id];
           const body = <>
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[11px]" style={{ background: q.done ? "#1f6b35" : LINE, color: q.done ? "#fff" : "#febc17" }}>

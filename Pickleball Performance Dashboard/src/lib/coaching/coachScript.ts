@@ -5,7 +5,7 @@ import { yourSkill } from "./tracks";
 /** Where a spoken line comes from, shown as a tag so ratings and video findings are never mixed up. */
 export type CoachSource = FeedbackSource | null;
 export const SOURCE_LABELS: Record<FeedbackSource, string> = {
-  players: "From other players", video: "From your video", checkin: "From your check-in", goal: "From your goals", start: "From when you joined",
+  players: "From other players", video: "From your video", score: "From your scores", goal: "From your goals", start: "From when you joined",
 };
 export type CoachLine = { text: string; source: CoachSource };
 export type CoachSection = { eyebrow?: string; title: string; lines: CoachLine[] };
