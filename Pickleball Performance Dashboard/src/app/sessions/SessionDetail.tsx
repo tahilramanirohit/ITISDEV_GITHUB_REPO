@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { ArrowDown, ArrowLeft, Copy, Pencil, RefreshCw, Trash2, Upload } from "lucide-react";
 import { startTimeLabel } from "../../lib/coaching/sessionNames";
 import {
-  deleteSession, finalizeUpload, findPreviousCoachableResult, getSessionBundle, listAnalysisRuns, registerVideo, removeVideo, requestReanalysis, setRawVideoKeep, signedVideoUrl,
+  deleteSession, finalizeUpload, findPreviousCoachableResult, getSessionBundle, listAnalysisRuns, registerVideo, removeVideo, requestReanalysis, setClubVideo, setRawVideoKeep, signedVideoUrl,
   updateSessionDetails, type SessionBundle,
 } from "../../lib/api/sessions";
 import { CONTEXT_LABELS, FORMAT_LABELS, KIND_LABELS, sessionKind, type AnalysisRunSummary, type ImprovementGoal, type SessionRow } from "../../lib/api/types";
@@ -35,6 +35,7 @@ import { CorrectionReview } from "../analysis/Corrections";
 import { listCorrections, suggestCorrection } from "../../lib/api/corrections";
 import { acceptedPlayer, applyCorrections, coachableResult, type Correction } from "../../lib/analysis/corrections";
 import { RateTeammates } from "../community/RateTeammates";
+import { listClubVideos, type ClubVideo } from "../../lib/api/community";
 import { WhoCanRate } from "./WhoCanRate";
 import type { PreviousSession } from "../analysis/CoachingPanel";
 import { CapturePanel } from "./CapturePanel";
@@ -136,6 +137,16 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
     getBuddyGameVideo(sb, sessionId).then((b) => { if (active) setBuddyVideo(b); }).catch(() => {});
     return () => { active = false; };
   }, [sb, sessionId, loadedVideoId]);
+
+  // A club game: the others' videos of it that this player may open (update 25).
+  const [clubVideos, setClubVideos] = useState<ClubVideo[]>([]);
+  const pairingId = bundle?.session.pairing_id ?? null;
+  useEffect(() => {
+    if (!pairingId) { setClubVideos([]); return; }
+    let active = true;
+    void listClubVideos(sb, pairingId).then((v) => { if (active) setClubVideos(v); }).catch(() => {});
+    return () => { active = false; };
+  }, [sb, pairingId]);
 
   // Peer feedback (WP5): partners' ratings and the player's goal skills.
   const [peerRatings, setPeerRatings] = useState<PeerRating[]>([]);
@@ -596,7 +607,7 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
                 <li>{usage ? `${usage.uploadsToday} of ${limits.max_uploads_per_day}` : `Up to ${limits.max_uploads_per_day}`} uploads today</li>
                 <li>{usage ? `${usage.storedBytes ? formatBytes(usage.storedBytes) : "0 MB"} of ${formatBytes(limits.max_total_bytes)}` : formatBytes(limits.max_total_bytes)} storage used</li>
               </ul>
-              <p className="mt-2 text-xs" style={{ color: WHITE_SUB }}>MP4, MOV, WEBM or AVI, 720p and 30 fps or higher; 1080p gives the best court mapping. Trim to a rally clip on your device first. Your upload is private, and raw video is removed 30 days after analysis unless you keep it.</p>
+              <p className="mt-2 text-xs" style={{ color: WHITE_SUB }}>MP4, MOV, WEBM or AVI, 720p and 30 fps or higher; 1080p gives the best court mapping. Trim to a rally clip on your device first. {session.pairing_id && session.club_video ? "Only you and the players from this game can watch it" : "Your upload is private"}, and raw video is removed 30 days after analysis unless you keep it.</p>
             </div>
             <p className="text-sm" style={{ color: WHITE_DIM }}>The analyzer finds the court lines by itself. If it gets them wrong, you can correct them later with "Re-run analysis".</p>
             <details className="rounded-xl p-3" style={{ border: `1px solid ${BORDER}` }}>
@@ -731,6 +742,7 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
           <FlatTitle>More from this game</FlatTitle>
           {waitingFixes.length > 0 && <FlatRow title={waitingFixes.length === 1 ? "1 video correction to check" : `${waitingFixes.length} video corrections to check`}
             detail={`From ${[...new Set(waitingFixes.map((c) => c.author_name.split(" ")[0]))].join(" and ")}`} onClick={() => setTab("video")} />}
+          {clubVideos.map((v) => <FlatRow key={v.session_id} title={`Watch ${v.name.split(" ")[0]}'s video`} detail="From this game. Fix anything the video got wrong." href={`#/shared-game/${v.session_id}`} />)}
           {sessionKind(session) !== "solo" && <FlatRow title="Ask a player to rate this game" detail="Partners and opponents can both rate you" onClick={() => setTab("players")} />}
           <FlatRow title="Players" detail={[...partners, ...opponents].join(", ") || (sessionKind(session) === "solo" ? "Just you" : "Add who you played with")} onClick={() => setTab("players")} />
           <FlatRow title="Video" detail={loggingOnly ? "No video analysis for this practice" : !state || state === "not_uploaded" ? "Add one to see where you stood" : STATE_LABELS[state]} onClick={() => setTab("video")} />
@@ -768,8 +780,8 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
             style={{ border: `1px solid ${BORDER}`, color: "var(--pp-ink)" }}
             onClick={openDetails}>Edit details &amp; players</button>}
         </Card>
-        {session.pairing_id && <RateTeammates sb={sb} pairingId={session.pairing_id} />}
-        {sessionKind(session) !== "solo" && <WhoCanRate sb={sb} sessionId={session.id} players={players} queueGame={!!session.pairing_id} />}
+        {session.pairing_id && <RateTeammates sb={sb} pairingId={session.pairing_id} videos={clubVideos} />}
+        {sessionKind(session) !== "solo" && <WhoCanRate sb={sb} sessionId={session.id} players={players} queueGame={!!session.pairing_id} clubVideo={session.club_video} />}
       {detailsDraft && (
           <Card accent={BLUE_SKY}>
             <h2 id="edit-details" className="scroll-mt-24 text-lg font-extrabold">Edit details &amp; players</h2>
@@ -839,6 +851,10 @@ export default function SessionDetail({ sb, userId }: { sb: SupabaseClient; user
       {activeTab === "video" && <div className="space-y-4">
       {selfMode && !video && <Notice tone="info">Video is optional. Add a clip to see where you stood; it also feeds your feedback.</Notice>}
       {reportReady && error && <Notice tone="error">{error}</Notice>}
+      {session.pairing_id && session.club_video !== undefined && !loggingOnly && <div className="rounded-[18px] px-4" style={{ background: "var(--pp-surface)", border: `1px solid ${BORDER}` }}>
+        <PreferenceSwitch label="Players from this game can watch" checked={session.club_video} disabled={busy}
+          detail={session.club_video ? "They can suggest corrections too. Nothing changes until you accept." : "Only you, and buddies you shared it with, can watch."}
+          onChange={() => void run(() => setClubVideo(sb, session.id, !session.club_video))} /></div>}
       {!reportReady && <Card>
         <p className="text-xs font-bold" style={{ color: BLUE_SKY }}>Video analysis{state ? ` · ${STATE_LABELS[state]}` : ""}</p>
         <h2 className="text-xl font-bold text-ink mt-1" style={{ fontFamily: DISPLAY_FONT }}>{stepTitle}</h2>

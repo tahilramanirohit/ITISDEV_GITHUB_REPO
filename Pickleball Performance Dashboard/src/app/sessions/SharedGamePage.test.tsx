@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter, Route, Routes } from "react-router";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import SharedGamePage from "./SharedGamePage";
+import { RateTeammates } from "../community/RateTeammates";
+import { listClubVideos } from "../../lib/api/community";
 import { CorrectionReview } from "../analysis/Corrections";
 import type { Correction } from "../../lib/analysis/corrections";
 
@@ -29,6 +31,35 @@ describe("a game you played in", () => {
     open(false);
     expect(await screen.findByRole("heading", { name: "Club game" })).toBeTruthy();
     expect(screen.queryByText("How did Ana play?")).toBeNull();
+  });
+});
+
+describe("a club game's video, without a tag", () => {
+  const show = (extra: object) => { const rpc = vi.fn(async (fn: string) => ({ data: fn === "shared_game" ? { ...game, ...extra } : [], error: null }));
+    render(<MemoryRouter initialEntries={["/shared-game/s1"]}><Routes><Route path="/shared-game/:sessionId" element={<SharedGamePage sb={{ rpc } as unknown as SupabaseClient} />} /></Routes></MemoryRouter>); };
+  it("goes back to your own copy of the game and has nothing to remove", async () => {
+    show({ tagged: false, my_session_id: "mine" });
+    expect((await screen.findByRole("link", { name: "Your game" })).getAttribute("href")).toBe("#/sessions/mine");
+    expect(screen.getByText("Ana's video")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remove from my Sessions" })).toBeNull();
+  });
+  it("keeps the remove button for a game you were tagged in", async () => {
+    show({ tagged: true, my_session_id: null });
+    expect(await screen.findByRole("button", { name: "Remove from my Sessions" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Sessions" })).toBeTruthy();
+  });
+});
+
+describe("the people from a club game", () => {
+  const teammates = [{ player_id: "a", name: "Ana Cruz", same_side: true, session_id: "s1" }, { player_id: "b", name: "Ben Diaz", same_side: false, session_id: "s2" }];
+  it("links only the videos you may open", async () => {
+    const sb = { rpc: vi.fn(async () => ({ data: teammates, error: null })) } as unknown as SupabaseClient;
+    render(<RateTeammates sb={sb} pairingId="g" videos={[{ player_id: "a", name: "Ana Cruz", session_id: "s1" }]} />);
+    expect((await screen.findByRole("link", { name: "Watch Ana's video" })).getAttribute("href")).toBe("#/shared-game/s1");
+    expect(screen.queryByRole("link", { name: "Watch Ben's video" })).toBeNull();
+  });
+  it("finds no videos before database update 25", async () => {
+    expect(await listClubVideos({ rpc: async () => ({ data: null, error: { message: "schema cache" } }) } as unknown as SupabaseClient, "g")).toEqual([]);
   });
 });
 

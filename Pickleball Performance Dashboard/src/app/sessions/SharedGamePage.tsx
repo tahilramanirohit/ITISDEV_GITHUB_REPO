@@ -15,7 +15,7 @@ import { Notice, PageHero, Sheet, cardStyle } from "../shell/primitives";
 import { ResultView } from "../analysis/ResultView";
 
 /**
- * A game you played in that a buddy logged: rate how they played, watch the video with its
+ * A game you played in that a buddy or someone from your club game logged: rate how they played, watch the video with its
  * analysis, and suggest corrections, which count once they accept. Works the same for a partner
  * and an opponent. The buddy's ratings from others, journal and plan are never included.
  */
@@ -58,8 +58,9 @@ export default function SharedGamePage({ sb }: { sb: SupabaseClient }) {
     catch (e) { return { ok: false as const, error: e instanceof Error ? e.message : String(e) }; }
   }, [game, corrections]);
 
-  const back = <a href="#/sessions" className="mb-3 inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold" style={{ color: GREEN }}>
-    <ArrowLeft size={16} aria-hidden="true" /> Sessions</a>;
+  const mine = game?.my_session_id;
+  const back = <a href={mine ? `#/sessions/${mine}` : "#/sessions"} className="mb-3 inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold" style={{ color: GREEN }}>
+    <ArrowLeft size={16} aria-hidden="true" /> {mine ? "Your game" : "Sessions"}</a>;
   if (error) return <>{back}<Notice tone="warn">{error}</Notice></>;
   if (!game) return <>{back}<p className="text-sm" style={{ color: WHITE_DIM }}>Loading…</p></>;
 
@@ -70,7 +71,7 @@ export default function SharedGamePage({ sb }: { sb: SupabaseClient }) {
   const result = s.match_result === "win" ? `${owner}'s side won` : s.match_result === "loss" ? `${owner}'s side lost` : null;
   return <>
     {back}
-    <PageHero eyebrow={`Shared by ${owner}`} title={s.title}
+    <PageHero eyebrow={game.tagged === false ? `${owner}'s video` : `Shared by ${owner}`} title={s.title}
       subtitle={`${new Date(`${s.session_date}T00:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" })} · ${CONTEXT_LABELS[s.session_context as SessionRow["session_context"]] ?? s.session_context} · ${FORMAT_LABELS[s.play_format as SessionRow["play_format"]] ?? s.play_format}`} />
     <Sheet className="space-y-4">
       {(partners.length > 0 || opponents.length > 0 || s.match_score) && <div className="rounded-[18px] p-4" style={cardStyle}>
@@ -88,9 +89,9 @@ export default function SharedGamePage({ sb }: { sb: SupabaseClient }) {
           controls={controls} onSend={send} onChanged={loadCorrections} /> : undefined} />
         : <Notice tone={parsed ? "error" : "info"}>{parsed ? `The analysis could not be read (${parsed.error}).`
           : game.video_path ? "The video is still being analyzed. Check back soon." : `${owner} hasn't added a video for this game.`}</Notice>}
-      <button type="button" disabled={removing} onClick={() => { setRemoving(true); void hideSharedGame(sb, s.id).then(() => navigate("/sessions")).catch(() => setRemoving(false)); }}
+      {game.tagged !== false && <button type="button" disabled={removing} onClick={() => { setRemoving(true); void hideSharedGame(sb, s.id).then(() => navigate("/sessions")).catch(() => setRemoving(false)); }}
         className="min-h-[44px] w-full rounded-full text-sm font-bold" style={{ border: "1px solid var(--pp-line-strong)", color: INK }}>
-        {removing ? "Removing…" : "Remove from my Sessions"}</button>
+        {removing ? "Removing…" : "Remove from my Sessions"}</button>}
       {fixing && <ShotFixSheet shot={fixing} owner={owner} onSend={send} onClose={() => setFixing(null)} />}
     </Sheet>
   </>;

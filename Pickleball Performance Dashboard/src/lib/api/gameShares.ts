@@ -26,6 +26,10 @@ export type SharedGame = {
   players: { role: "partner" | "opponent"; display_name: string }[];
   result: unknown | null;
   video_path: string | null;
+  /** False when it is open to you only because you played in this club game. Missing before update 25. */
+  tagged?: boolean;
+  /** Your own copy of the same club game. */
+  my_session_id?: string | null;
 };
 
 export type GameShareMode = "ask" | "auto";

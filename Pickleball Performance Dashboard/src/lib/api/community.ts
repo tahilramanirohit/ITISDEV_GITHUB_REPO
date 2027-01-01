@@ -189,6 +189,14 @@ export async function listTeammates(sb: SupabaseClient, pairing: string): Promis
   return error || !Array.isArray(data) ? [] : data as Teammate[];
 }
 
+/** Someone else's video of a club game you played in. */
+export type ClubVideo = { player_id: string; name: string; session_id: string };
+/** The videos you may open from a finished club game. Empty when there are none or before update 25. */
+export async function listClubVideos(sb: SupabaseClient, pairing: string): Promise<ClubVideo[]> {
+  const { data, error } = await sb.rpc("club_game_videos", { p_pairing: pairing });
+  return error || !Array.isArray(data) ? [] : data as ClubVideo[];
+}
+
 /** Courts ready, scores to confirm, invites, and requests to answer, for the number on the Community tab. */
 export async function countCommunityWaiting(sb: SupabaseClient): Promise<number> {
   const { data, error } = await sb.rpc("community_waiting");

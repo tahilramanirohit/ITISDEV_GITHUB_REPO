@@ -66,6 +66,8 @@ export type SessionRow = {
   buddy_request_id?: string | null;
   /** The queue game this came from (community update). */
   pairing_id?: string | null;
+  /** The others from that game may watch its video and suggest corrections. Missing before update 25. */
+  club_video?: boolean;
   notes: string | null;
   improvement_goals: ImprovementGoal[];
   positioning_rating: SelfRating | null;

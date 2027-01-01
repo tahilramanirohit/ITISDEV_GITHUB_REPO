@@ -1,6 +1,6 @@
 # PicklePro handoff: panel revisions
 
-December 25, 2026. This covers everything changed and added since the panel's comments, and how close the app now is to them. It describes branch `2027` at commit `a135132`, which is live on picklepro.kirkorino.com.
+Updated January 1, 2027. This covers everything changed and added since the panel's comments, and how close the app now is to them. It describes branch `2027`. Update 25 (club players can correct videos) has to be run in Supabase before the version that uses it goes live.
 
 ## How close we are
 
@@ -12,7 +12,7 @@ What's missing now is mostly proof, not features: testing on real phones, testin
 |---|---|---|
 | 1. Immediate feedback after games and practice | Built | A takeaway and up to three drills appear as soon as a game is saved, or when a club game's score is confirmed. |
 | 1. Connect it to the video analysis | Built, not proven | Video findings join the feedback when the analysis finishes. The results haven't been checked against real footage. |
-| 1. A buddy can correct the video results | Built | People tagged in a game can fix the selected player, a shot, or where a rally ends. It counts once the player accepts it. |
+| 1. A buddy can correct the video results | Built | Anyone who played in a club game, or was tagged in any other game, can fix the selected player, a shot, or where a rally ends. It counts once the player accepts it. |
 | 2. Separate practice and competition in goals, insights and recommendations | Built | Every session is one or the other. Goals, skill levels, feedback and Progress are kept apart. |
 | 3. Self-rating only at onboarding | Built | Players rate themselves once, when they join. After that it's locked in the app and in the database. |
 | 3. Make the most of the vision technology and community features | Built, not proven | Ratings from other players replaced self-rating. Video is used wherever a clip exists, but its accuracy is still untested. |
@@ -34,7 +34,7 @@ The panel also mentioned feedback "during a game". PicklePro gives it right afte
 | Starting skill ratings could be edited any time | Locked after onboarding. The overall level, such as Beginner or Intermediate, can still change. |
 | One shared list of goals | Separate goals for practice and competition |
 | Only partners could rate a game | Partners and opponents can |
-| A wrong video result could only be commented on | It can be corrected, and the player accepts or declines the fix |
+| A wrong video result could only be commented on | It can be corrected, and the player accepts or declines the fix. Players from a club game can do this without being tagged, unless the video's owner turns that off. |
 | "This is me" in a video was saved on one phone | Saved to the account |
 | Players tab | Community tab, with clubs first, then partners, Find and Shared |
 | Game page with separate tabs | One takeaway, the score, then drills to tick off |
@@ -72,7 +72,7 @@ Feedback now uses other players' ratings, video, scores, goals and starting leve
 
 ### Database
 
-Seven updates, all on the live database. The number of tables went from 24 to 37, and club photos added a third storage bucket.
+Eight updates. 18 to 24 are on the live database; 25 still has to be run. The number of tables went from 24 to 37, and club photos added a third storage bucket.
 
 | Update | What it added |
 |---|---|
@@ -83,6 +83,7 @@ Seven updates, all on the live database. The number of tables went from 24 to 37
 | 22 | Leveling games and round robins |
 | 23 | Finding clubs, events, invitations, the waitlist, several queuemasters, and club photos |
 | 24 | Club against club, ladder nights, and locked starting ratings |
+| 25 | Players from a club game can watch and correct its video, with a switch for the owner |
 
 New tables: `player_goals`, `analysis_corrections`, `communities`, `community_members`, `community_sessions`, `queue_entries`, `pairings`, `pairing_players`, `competitions`, `competition_entries`, `event_queuemasters`, `event_people`, `club_ladder`.
 
@@ -91,9 +92,8 @@ New tables: `player_goals`, `analysis_corrections`, `communities`, `community_me
 1. **Video accuracy is untested.** Shots, rallies and errors are estimates that nobody has checked against labeled footage. This is the biggest gap, since the panel asked us to make the most of the vision technology.
 2. **Video needs our computer on.** Clips wait until the analysis computer is running. Feedback from ratings and scores works without it.
 3. **No test on real phones yet.** Club matches and ladder nights were only tried with sample players on a test database. Uploading a club photo to the live site is also untested. Use the checklist in `docs/TWO_PHONE_TEST.md`.
-4. **Club players can't correct a video automatically.** People you meet in a queue can rate you, but they can't fix your video unless you tag them in the game and they accept.
-5. **No phone notifications.** Players have to keep the queue page open to see when their court is ready.
-6. **Existing clubs became private** with update 23. An admin has to switch a club to Open if anyone should be able to join.
+4. **No phone notifications.** Players have to keep the queue page open to see when their court is ready.
+5. **Existing clubs became private** with update 23. An admin has to switch a club to Open if anyone should be able to join.
 
 ## What to fix in the paper
 
@@ -105,7 +105,7 @@ The app has moved ahead of the paper in these places. Page numbers are from `CAP
 | 99 | Rate & plan uses Journal answers | It uses other players' ratings, video, scores, goals and starting levels |
 | 100 | Players join a queue, are paired, and get a court | Add events, the waitlist and queuemasters |
 | 101, 112 | Progress has Games, Practice and All views | It now has Competition and Practice |
-| 102, 108 | A partner corrects the video and the player asks for reanalysis | Partners and opponents tagged in the game can suggest a fix, and it counts once the player accepts |
+| 102, 108 | A partner corrects the video and the player asks for reanalysis | Partners and opponents from a club game, or tagged in any other game, can suggest a fix, and it counts once the player accepts |
 | 106, 112 | Session Detail has Video, Rate & plan, Players and Journal | It opens on the feedback, with Players, Video and Journal below |
 | 108 | Uses the player's answers and reported effort | No questions after a game. Effort is estimated from the points, and soreness is optional. |
 | 110 | 24 tables and two storage buckets | 37 tables and three buckets |
@@ -116,7 +116,7 @@ The app has moved ahead of the paper in these places. Page numbers are from `CAP
 
 ## How it was checked
 
-- 403 app tests pass, along with the type check, the build and the database tests
+- 407 app tests pass, along with the type check, the build and the database tests
 - Clubs, the queue, a full club match and a ladder night were each played through as admin, queuemaster and member, with sample players, at phone size
 - The live site loads with no errors, and its code has the new features
 

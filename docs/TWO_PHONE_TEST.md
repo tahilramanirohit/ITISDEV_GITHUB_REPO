@@ -18,6 +18,8 @@ Do this after update 24 is in Supabase and the new version is live. It takes two
 9. Phone A: "We're on court", enter 11 and 7. Phone B: confirm the score.
 10. Both phones: the game is in Sessions with the right result. Tap "Rate each other" and rate one skill.
 
+   After update 25: on phone A, open the game, Video, and add a short clip. Once it is uploaded, phone B opens its own copy of the game and taps "Watch ...'s video". It should play. On phone A, turn off "Players from this game can watch". Phone B should no longer see the link after reopening the game.
+
 ## 4. Club against club (both phones)
 11. Phone B: create "Test Club B".
 12. Phone A: in the event, Add a competition, Club vs club, pick "Test Club B", Singles, send.

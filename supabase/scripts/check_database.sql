@@ -106,7 +106,13 @@ checks(n, upd, needs, ok) as (values
        to_regclass('public.club_ladder') is not null and to_regprocedure('public.create_club_match(uuid, uuid, text)') is not null
        and to_regprocedure('public.start_ladder_round(uuid, smallint, jsonb)') is not null
        and exists (select 1 from pg_trigger t where t.tgname = 'lock_starting_skills' and not t.tgisinternal)
-       and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.competition(uuid)') and p.prosrc like '%rival_answer%'))
+       and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.competition(uuid)') and p.prosrc like '%rival_answer%')),
+  -- Running file 16 or 19 again puts back older versions; this catches that.
+  (25, 'pickleproapp_upgrade_25.sql', 'club players can watch and correct a game''s video',
+       to_regprocedure('public.club_game_videos(uuid)') is not null
+       and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'sessions' and column_name = 'club_video')
+       and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.shared_game(uuid)') and p.prosrc like '%game_video_can_view%')
+       and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.suggest_correction(uuid, text, jsonb, jsonb)') and p.prosrc like '%game_video_can_view%'))
 )
 select case when n = 0 then 'Base' else n::text end as "#",
        needs as "What the app needs",

@@ -10,9 +10,10 @@ import { Card, Notice, pressable } from "../shell/primitives";
  * The people named in this game who can rate it and correct its video: buddies who say they played.
  * Partner or opponent makes no difference.
  */
-export function WhoCanRate({ sb, sessionId, players, queueGame = false }: {
+export function WhoCanRate({ sb, sessionId, players, queueGame = false, clubVideo }: {
   sb: SupabaseClient; sessionId: string; players: OtherPlayer[];
   /** From a club queue: everyone who played can already rate, so asking a buddy only adds the video. */ queueGame?: boolean;
+  /** Whether everyone from the club game can also watch and correct the video. Undefined before update 25. */ clubVideo?: boolean;
 }) {
   const [buddies, setBuddies] = useState<BuddyLink[] | null>(null);
   const [tags, setTags] = useState<GameTag[] | null>(null);
@@ -22,7 +23,8 @@ export function WhoCanRate({ sb, sessionId, players, queueGame = false }: {
     void Promise.all([listMyBuddies(sb).catch(() => []), listGameTags(sb, sessionId)]).then(([b, t]) => { setBuddies(b ?? []); setTags(t); });
   }, [sb, sessionId]);
   useEffect(load, [load]);
-  if (!buddies || !tags || !players.length) return null;
+  // Everyone from the club game can already rate, watch and correct, so there is nobody left to ask.
+  if (!buddies || !tags || !players.length || (queueGame && clubVideo)) return null;
   async function invite(id: string) {
     setBusy(true); setError("");
     try { await tagBuddiesInGame(sb, sessionId, [id]); load(); }
@@ -31,7 +33,7 @@ export function WhoCanRate({ sb, sessionId, players, queueGame = false }: {
   }
   return <Card>
     <h2 className="text-base font-bold" style={{ color: INK }}>{queueGame ? "Share this game" : "Who can rate this game"}</h2>
-    <p className="mt-0.5 text-sm" style={{ color: INK_2 }}>{queueGame ? "Everyone who played can already rate you. Share it with a buddy so they also see the video and can suggest corrections." : "Partners and opponents who played. They also see the video and can suggest corrections."}</p>
+    <p className="mt-0.5 text-sm" style={{ color: INK_2 }}>{queueGame ? clubVideo === false ? "The video is off for club players. You can still share it with a buddy who played, so they can watch and suggest corrections." : "Everyone who played can already rate you. Share it with a buddy so they also see the video and can suggest corrections." : "Partners and opponents who played. They also see the video and can suggest corrections."}</p>
     {error && <div className="mt-2"><Notice tone="error">{error}</Notice></div>}
     <ul className="mt-2">
       {players.map((p, i) => {

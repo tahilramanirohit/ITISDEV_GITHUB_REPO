@@ -217,6 +217,12 @@ export async function updateMatchResult(sb: SupabaseClient, sessionId: string,
 }
 
 /** Edit a saved session's name, date and, for tournaments, round and result. */
+/** Whether the others from a club game may watch its video and suggest corrections. */
+export async function setClubVideo(sb: SupabaseClient, sessionId: string, on: boolean): Promise<void> {
+  const { error } = await sb.from("sessions").update({ club_video: on }).eq("id", sessionId);
+  if (error) throw new Error(error.message);
+}
+
 export async function updateSessionDetails(sb: SupabaseClient, sessionId: string, input: SessionDetailsInput): Promise<SessionRow> {
   return check<SessionRow>(await sb.from("sessions").update(input).eq("id", sessionId).select("*").single());
 }
